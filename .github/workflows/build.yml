@@ -3,10 +3,7 @@ name: Build
 on:
   push:
     branches: [main]
-    tags: ['v*']
   pull_request:
-  release:
-    types: [published]
   workflow_dispatch:
 
 permissions:
@@ -37,15 +34,19 @@ jobs:
           name: WheelDesk-win-x64
           path: WheelDesk-win-x64.zip
 
-      - name: Attach to release
-        if: github.event_name == 'release' || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))
+      # Every push to main publishes (or refreshes) the release for the version in WheelDesk.csproj.
+      - name: Publish release
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ github.token }}
         shell: pwsh
         run: |
-          gh release view $env:GITHUB_REF_NAME 2>$null
+          [xml]$proj = Get-Content src/WheelDesk.csproj
+          $tag = "v" + ($proj.Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1)
+          gh release view $tag 2>$null
           if ($LASTEXITCODE -eq 0) {
-            gh release upload $env:GITHUB_REF_NAME WheelDesk-win-x64.zip --clobber
+            gh release upload $tag WheelDesk-win-x64.zip --clobber
           } else {
-            gh release create $env:GITHUB_REF_NAME WheelDesk-win-x64.zip --title "WheelDesk $env:GITHUB_REF_NAME" --generate-notes
+            gh release create $tag WheelDesk-win-x64.zip --target $env:GITHUB_SHA --title "WheelDesk $tag" `
+              --notes "Download **WheelDesk-win-x64.zip** below, unzip it and run WheelDesk.exe. See the README for setup and the button layout."
           }
