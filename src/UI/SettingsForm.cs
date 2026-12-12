@@ -8,212 +8,578 @@ using Microsoft.Win32;
 
 namespace WheelDesk;
 
+/// <summary>
+/// Settings in Material You style: a navigation rail on the left (Home, Buttons, Mouse, Console, Keyboard,
+/// General, Devices) and one scrolling page per tab. Everything saves as soon as it changes.
+/// </summary>
 public sealed class SettingsForm : Form
 {
     private readonly HidInput _hid;
     private readonly Engine _engine;
     private Settings _s;
     private readonly Action<Settings> _replaceSettings;
-    private readonly Action _openTestpad;
+    private readonly Action _openTestpad, _openCheatSheet;
+    private readonly System.Windows.Forms.Timer _timer = new() { Interval = 40 };
+    private readonly NavRail _rail = new();
+    private readonly Panel _host = new() { Dock = DockStyle.Fill };
+    private readonly List<FlowLayoutPanel> _pages = new();
+    private bool _loading;
+    private int _tick;
 
-    private readonly DataGridView _grid = new();
-    private readonly TextBox _live = new();
-    private readonly Label _prompt = new();
-    private readonly Button _skip = new() { Text = "Skip", Visible = false };
-    private readonly Button _cancelLearn = new() { Text = "Stop", Visible = false };
-    private readonly System.Windows.Forms.Timer _timer = new() { Interval = 30 };
-
-    // learning state
-    private string? _learnAction;
-    private List<DeviceState>? _baseline;
-    private DateTime _learnStarted, _thresholdAt;
-    private double _bestDev;
-    private (string dev, string devName, string ctl, double rest, double extreme)? _bestAxis;
-    private readonly Queue<string> _wizard = new();
-    private int _liveTick;
-
-    public SettingsForm(HidInput hid, Engine engine, Settings s, Action<Settings> replaceSettings, Action openTestpad)
+    public SettingsForm(HidInput hid, Engine engine, Settings s, Action<Settings> replaceSettings, Action openTestpad, Action openCheatSheet)
     {
         Theme.BeginForm(this);
-        _hid = hid; _engine = engine; _s = s; _replaceSettings = replaceSettings; _openTestpad = openTestpad;
-        Text = "WheelDesk settings";
-        Size = new Size(1180, 820);
-        MinimumSize = new Size(980, 660);
+        _hid = hid; _engine = engine; _s = s; _replaceSettings = replaceSettings; _openTestpad = openTestpad; _openCheatSheet = openCheatSheet;
+        Text = "WheelDesk";
+        Size = new Size(1180, 840);
+        MinimumSize = new Size(760, 560);
         StartPosition = FormStartPosition.CenterScreen;
         Icon = TrayApp.MakeIcon();
+        BackColor = Theme.Bg;
 
-        var split = new SplitContainer { Dock = DockStyle.Fill, Orientation = Orientation.Vertical, SplitterDistance = 760, SplitterWidth = 1 };
-        Controls.Add(split);
-        Controls.Add(Theme.Header("WheelDesk", "Your Moza R3 as a mouse and keyboard. Everything saves automatically."));
+        _host.BackColor = Theme.Bg;
+        _host.Padding = new Padding(24, 16, 8, 0);
+        Controls.Add(_host);
+        Controls.Add(_rail);
+        _rail.Add("", "Home");
+        _rail.Add("", "Buttons");
+        _rail.Add("", "Mouse");
+        _rail.Add("", "Console");
+        _rail.Add("", "Keyboard");
+        _rail.Add("", "General");
+        _rail.Add("", "Devices");
 
-        // ---- prompt bar ----
-        var top = new Panel { Dock = DockStyle.Top, Height = 54, Padding = new Padding(14, 8, 8, 8), BackColor = Color.FromArgb(22, 44, 72), Margin = new Padding(0) };
-        _prompt.Dock = DockStyle.Fill;
-        _prompt.TextAlign = ContentAlignment.MiddleLeft;
-        _prompt.ForeColor = Color.FromArgb(200, 225, 255);
-        _prompt.Font = new Font("Segoe UI Variable Text", 10.5f, FontStyle.Bold);
-        _prompt.Text = "The Moza R3 layout is already active. Only click Learn on a row if a button does the wrong thing.";
-        _skip.Dock = DockStyle.Right; _skip.Width = 80;
-        _cancelLearn.Dock = DockStyle.Right; _cancelLearn.Width = 80;
-        top.Controls.Add(_prompt); top.Controls.Add(_skip); top.Controls.Add(_cancelLearn);
-        _skip.Click += (_, _) => FinishLearn(null);
-        _cancelLearn.Click += (_, _) => { _wizard.Clear(); FinishLearn(null); };
+        BuildHome(); BuildButtons(); BuildMouse(); BuildConsole(); BuildKeyboard(); BuildGeneral(); BuildDevices();
+        _rail.SelectedChanged += (_, _) => ShowPage(_rail.SelectedIndex);
+        ShowPage(0);
 
-        // ---- grid ----
-        _grid.Dock = DockStyle.Fill;
-        _grid.AllowUserToAddRows = false; _grid.AllowUserToDeleteRows = false; _grid.RowHeadersVisible = false;
-        _grid.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
-        _grid.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
-        _grid.ReadOnly = false;
-        _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Action", HeaderText = "Action", ReadOnly = true, FillWeight = 42 });
-        _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Input", HeaderText = "Wheel / pedal input", ReadOnly = true, FillWeight = 38 });
-        _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Keys", HeaderText = "Keys (custom)", FillWeight = 18 });
-        _grid.Columns.Add(new DataGridViewButtonColumn { Name = "Learn", HeaderText = "", Text = "Learn", UseColumnTextForButtonValue = true, FillWeight = 10 });
-        _grid.Columns.Add(new DataGridViewButtonColumn { Name = "Clear", HeaderText = "", Text = "Clear", UseColumnTextForButtonValue = true, FillWeight = 10 });
-        _grid.CellContentClick += Grid_CellContentClick;
-        _grid.CellEndEdit += (_, e) =>
-        {
-            if (e.ColumnIndex != 2) return;
-            if (BindingAt(e.RowIndex) is not { } b) return;
-            if (Actions.IsCustom(b.Action)) { b.Keys = Convert.ToString(_grid.Rows[e.RowIndex].Cells[2].Value) ?? ""; Save(); }
-        };
-
-        var buttons = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 54, Padding = new Padding(0, 10, 0, 0) };
-        var quick = new Button { Text = "Remap everything", Width = 160, Height = 34 };
-        quick.Click += (_, _) => StartWizard();
-        var reset = new Button { Text = "Reset to defaults", Width = 160, Height = 34 };
-        reset.Click += (_, _) =>
-        {
-            if (MessageBox.Show(this, "Go back to the built-in Moza R3 layout and default settings?", "WheelDesk", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
-            _s = Settings.Defaults(); _s.FirstRunDone = true; _replaceSettings(_s); Save(); FillGrid(); LoadOptions();
-        };
-        var close = new Button { Text = "Done", Width = 120, Height = 34, Tag = "primary" };
-        close.Click += (_, _) => Close();
-        buttons.Controls.AddRange(new Control[] { quick, reset, close });
-
-        split.Panel1.Controls.Add(_grid);
-        split.Panel1.Controls.Add(buttons);
-        split.Panel1.Controls.Add(top);
-
-        // ---- options + live view ----
-        split.Panel1.Padding = new Padding(20, 0, 12, 16);
-        var right = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, Padding = new Padding(16, 0, 16, 16), AutoScroll = true };
-        split.Panel2.Controls.Add(right);
-        BuildOptions(right);
-
-        _live.Multiline = true; _live.ReadOnly = true; _live.ScrollBars = ScrollBars.Vertical;
-        _live.Font = new Font("Cascadia Mono", 9f); _live.Dock = DockStyle.Fill; _live.Height = 220;
-        right.Controls.Add(Theme.Heading("Live input (what Windows sees)"));
-        right.Controls.Add(_live);
-        right.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-
-        FillGrid();
         Theme.Apply(this);
         Theme.EndForm(this);
-        top.BackColor = Color.FromArgb(22, 44, 72);
+        _host.Resize += (_, _) => Responsive();
+        Shown += (_, _) => { BuildEditor(); Responsive(); }; // rebuilt once the real monitor DPI is known
+        DpiChanged += (_, _) => Responsive();
         Activated += (_, _) => LoadOptions();
         _timer.Tick += (_, _) => OnTimer();
         _timer.Start();
-        FormClosed += (_, _) => { _timer.Stop(); _engine.LearningPaused = false; };
+        FormClosed += (_, _) => { _timer.Stop(); StopListening(); _engine.LearningPaused = false; };
+        LoadOptions();
     }
 
-    // ---------- options ----------
-    private CheckBox _fs = new(), _nav = new(), _autostart = new(), _swap = new();
-    private bool _loadingOpts;
-    private readonly ComboBox _layout = new(), _clicks = new(), _modeBox = new();
-    private readonly CheckBox _both = new(), _autoKb = new(), _menu = new();
-    private TextBox _apps = new();
-
-    private void BuildOptions(TableLayoutPanel p)
+    // ---------- page plumbing ----------
+    private FlowLayoutPanel NewPage(string title, string sub)
     {
-        Label L(string t, bool bold = false) => bold ? Theme.Heading(t) :
-            new() { Text = t, AutoSize = true, MaximumSize = new Size(340, 0), ForeColor = Theme.Muted, Font = Theme.Small, Margin = new Padding(0, 4, 0, 4) };
+        var p = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true,
+            BackColor = Theme.Bg, Visible = false, Padding = new Padding(0, 4, 16, 24)
+        };
+        p.Controls.Add(M3.PageHeader(title, sub));
+        _pages.Add(p);
+        _host.Controls.Add(p);
+        return p;
+    }
 
-        // 1. mode first: everything below depends on it
-        p.Controls.Add(L("Mode  ·  START switches", true));
-        _modeBox.DropDownStyle = ComboBoxStyle.DropDownList; _modeBox.Width = 330;
-        _modeBox.Items.AddRange(new object[] { "Mouse mode: drive the pointer", "Console mode: D-pad jumps between elements" });
-        p.Controls.Add(_modeBox);
+    private void ShowPage(int i)
+    {
+        for (int k = 0; k < _pages.Count; k++) _pages[k].Visible = k == i;
+        if (_rail.SelectedIndex != i) _rail.SelectedIndex = i;
+        if (i != 1) StopListening();
+        Responsive();
+    }
 
-        // 2. mouse mode
-        p.Controls.Add(L("Mouse mode: what moves the pointer", true));
-        _layout.DropDownStyle = ComboBoxStyle.DropDownList; _layout.Width = 330;
-        foreach (var l in Settings.PointerLayouts) _layout.Items.Add(l.label);
-        p.Controls.Add(_layout);
-        p.Controls.Add(L("In the D-pad and hybrid layouts the D-pad moves the pointer instead of sending arrow keys."));
-        p.Controls.Add(L("Mouse mode: which buttons click", true));
-        _clicks.DropDownStyle = ComboBoxStyle.DropDownList; _clicks.Width = 330;
-        foreach (var l in Settings.ClickLayouts) _clicks.Items.Add(l.label);
-        p.Controls.Add(_clicks);
-        _swap.Text = "Swap pedals (gas = pointer up, brake = pointer down)"; _swap.AutoSize = true;
-        _both.Text = "Press both pedals = centre pointer + flash"; _both.AutoSize = true;
-        p.Controls.Add(_swap); p.Controls.Add(_both);
+    /// <summary>Fits cards, rows and the wheel picture to the window width, at any DPI.</summary>
+    private void Responsive()
+    {
+        float k = Theme.Factor(this);
+        int w96 = (int)((_host.ClientSize.Width - _host.Padding.Horizontal - 40 * k) / k);
+        w96 = Math.Clamp(w96, 420, 1040);
+        foreach (var page in _pages)
+        {
+            page.SuspendLayout();
+            foreach (Control c in page.Controls)
+            {
+                if (c is not Card card) continue;
+                card.CardWidth = w96;
+                int inner = w96 - 44;
+                foreach (Control ch in card.Controls)
+                {
+                    switch (ch)
+                    {
+                        case SwitchRow sr: sr.SetWidth(inner); break;
+                        case ChoiceList cl: cl.SetWidth(inner); break;
+                        case WheelDiagram wd: wd.FitWidth(Theme.Scale(this, inner)); break;
+                        case Label lb when lb.MaximumSize.Width > 0: lb.MaximumSize = new Size(Theme.Scale(this, inner), 0); break;
+                        case FlowLayoutPanel fl when fl.Tag as string == "slots":
+                            foreach (Control sc in fl.Controls) if (sc is Label l2 && l2.MaximumSize.Width > 0) l2.MaximumSize = new Size(Theme.Scale(this, inner), 0);
+                            break;
+                    }
+                }
+                card.PerformLayout();
+            }
+            page.ResumeLayout(true);
+        }
+    }
 
-        // 3. console mode
-        p.Controls.Add(L("Console mode", true));
-        p.Controls.Add(L("The D-pad highlights the next button, link, tab or field, A selects, B goes back, the wheel and pedals scroll, the paddles switch tabs."));
-        var ff = new Button { Text = "Fix Firefox for console mode", Width = 330 };
+    private static Card NewCard() => new();
+
+    private SwitchRow Switch(string title, string hint, Action<bool> set)
+    {
+        var r = new SwitchRow { Text = title, Hint = hint };
+        r.CheckedChanged += (_, _) => { if (!_loading) { set(r.Checked); Save(); } };
+        return r;
+    }
+
+    // ---------- Home ----------
+    private readonly Label _status = new() { AutoSize = true, Font = new Font("Segoe UI Variable Display", 14f, FontStyle.Bold), Margin = new Padding(0, 0, 0, 2) };
+    private readonly Label _statusSub = M3.Hint("", 700);
+    private SwitchRow _onSwitch = null!;
+    private readonly Segmented _mode = new() { SegWidth = 170 };
+    private readonly Label _modeHint = M3.Hint("", 700);
+
+    private void BuildHome()
+    {
+        var p = NewPage("Home", "Your MOZA R3 as a mouse, keyboard and game-style navigator. Everything saves automatically.");
+
+        var status = NewCard();
+        status.Controls.Add(_status);
+        status.Controls.Add(_statusSub);
+        _onSwitch = new SwitchRow { Text = "WheelDesk is on", Hint = "Turn off before playing a game. Holding MENU for 1.5 seconds does the same." };
+        _onSwitch.CheckedChanged += (_, _) => { if (!_loading) _engine.UserPaused = !_onSwitch.Checked; };
+        status.Controls.Add(_onSwitch);
+        p.Controls.Add(status);
+
+        var mode = NewCard();
+        mode.Controls.Add(M3.Section("Mode"));
+        _mode.Items = new[] { "Mouse", "Console" };
+        _mode.SelectedChanged += (_, _) =>
+        {
+            UpdateModeHint();
+            if (_loading) return;
+            _s.NavMode = _mode.SelectedIndex == 1 ? "Console" : "Mouse"; Save();
+        };
+        mode.Controls.Add(_mode);
+        mode.Controls.Add(_modeHint);
+        p.Controls.Add(mode);
+
+        var quick = NewCard();
+        quick.Controls.Add(M3.Section("Quick links"));
+        var row = new FlowLayoutPanel { AutoSize = true, WrapContents = true, Margin = new Padding(0), BackColor = Theme.Surface };
+        var sheet = new PillButton { Text = "Controls cheat sheet", Style = PillButton.Kind.Filled, Glyph = "", AutoSize = true };
+        sheet.Click += (_, _) => _openCheatSheet();
+        var tune = new PillButton { Text = "Tuning testpad", Glyph = "", AutoSize = true };
+        tune.Click += (_, _) => _openTestpad();
+        var buttons = new PillButton { Text = "Change a button", Glyph = "", AutoSize = true };
+        buttons.Click += (_, _) => ShowPage(1);
+        row.Controls.AddRange(new Control[] { sheet, tune, buttons });
+        quick.Controls.Add(row);
+        p.Controls.Add(quick);
+    }
+
+    private void UpdateModeHint() => _modeHint.Text = _mode.SelectedIndex == 1
+        ? "Console mode: the D-pad jumps between buttons and links, A selects, B goes back, the paddles switch apps. START switches."
+        : "Mouse mode: " + (Settings.PointerLayouts.FirstOrDefault(l => l.id == _s.PointerLayout).label ?? "") + " moves the pointer. START switches.";
+
+    private void UpdateStatus()
+    {
+        var devs = _hid.Snapshot();
+        var wheel = devs.FirstOrDefault(d => d.HasHat) ?? devs.FirstOrDefault();
+        if (wheel == null)
+        {
+            _status.Text = "●  No wheel found yet";
+            _status.ForeColor = Theme.Warn;
+            _statusSub.Text = "Move the wheel or press a button. If nothing happens, put the R3 in PC mode (hold S1 + S2) and check the USB cable.";
+        }
+        else
+        {
+            _status.Text = "●  " + (wheel.Name.Length > 0 ? wheel.Name : "Wheel") + " connected";
+            _status.ForeColor = Theme.Good;
+            _statusSub.Text = devs.Count > 1 ? $"{devs.Count} controllers found (wheel base and pedals)." : "Ready.";
+        }
+        if (_engine.AutoPaused) _statusSub.Text = $"Paused while {_engine.AutoPauseReason} is in front.";
+        _loading = true; _onSwitch.Checked = !_engine.UserPaused; _loading = false;
+    }
+
+    // ---------- Buttons ----------
+    private readonly WheelDiagram _wheel = new() { Clickable = true, Margin = new Padding(0, 0, 0, 8) };
+    private readonly PillButton _listen = new() { Text = "Press a button to pick it", Glyph = "", AutoSize = true };
+    private readonly Card _editor = NewCard();
+    private string _control = "B9.1";
+    private string _note = "";
+
+    private sealed record Slot(string Title, string Suffix, Func<string, bool> Fits, string Hint);
+    private static bool Ctx(string id) => id.StartsWith("Osk") || id.StartsWith("Nav") || id.StartsWith("Con") || id.StartsWith("Menu");
+    private static readonly Slot[] Slots =
+    {
+        new("What it does", "", id => !Ctx(id) && id != "MappingToggle", "Its normal job, in Mouse and Console mode."),
+        new("In Console mode", " (console)", id => id.StartsWith("Nav") || id.StartsWith("Con"), "Replaces the normal job while you're in Console mode."),
+        new("While the keyboard is open", " (keyboard open)", id => id.StartsWith("Osk"), "Replaces the normal job while the on-screen keyboard is showing."),
+        new("In Start, search, menus and Alt+Tab", " (in menus)", id => id.StartsWith("Menu"), "Replaces the normal job while one of these is open."),
+        new("When held for 1.5 seconds", " (hold 1.5 s)", id => id == "MappingToggle", "A long hold does this instead."),
+    };
+
+    private void BuildButtons()
+    {
+        var p = NewPage("Buttons", "Pick a button, then choose what it does. Click it in the picture, or press it on your wheel.");
+        var pic = NewCard();
+        _wheel.Describe = key => CheatSheetForm.Describe(key, _s);
+        _wheel.ControlClicked += id => SelectControl(id);
+        pic.Controls.Add(_wheel);
+        _listen.Click += (_, _) => { if (_listening) StopListening(); else StartListening(); };
+        pic.Controls.Add(_listen);
+        p.Controls.Add(pic);
+        p.Controls.Add(_editor);
+        SelectControl(_control);
+    }
+
+    private void SelectControl(string control)
+    {
+        _control = control;
+        _note = "";
+        _wheel.SelectedControl = control;
+        BuildEditor();
+    }
+
+    private IEnumerable<Binding> OnControl(string c) => _s.Bindings.Where(b =>
+        b.Input != null && (b.Input.Control == c || (b.Input.Alternatives?.Contains(c) ?? false)));
+
+    private void BuildEditor()
+    {
+        _editor.SuspendLayout();
+        foreach (Control c in _editor.Controls.Cast<Control>().ToList()) { _editor.Controls.Remove(c); c.Dispose(); }
+        string name = MozaR3Preset.NameOf(_control);
+        _editor.Controls.Add(M3.Section(name));
+        _editor.Controls.Add(M3.Hint(HidInput.ControlLabel(_control) + (_note.Length > 0 ? "  ·  " + _note : "")));
+
+        var on = OnControl(_control).ToList();
+        foreach (var slot in Slots)
+        {
+            var current = on.FirstOrDefault(b => slot.Fits(b.Action));
+            var choices = Actions.All.Where(a => a.Kind == ActionKind.Button && slot.Fits(a.Id)).ToList();
+            if (choices.Count == 0) continue;
+
+            var box = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, AutoSize = true, WrapContents = false, Margin = new Padding(0, 6, 0, 4), BackColor = Theme.Surface, Tag = "slots" };
+            box.Controls.Add(new Label { Text = slot.Title, AutoSize = true, Font = M3.Label, ForeColor = Theme.Text, Margin = new Padding(0, 0, 0, 4) });
+
+            var combo = new ComboBox
+            {
+                DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat, Width = Theme.Scale(this, 460),
+                BackColor = Theme.Surface2, ForeColor = Theme.Text, Font = M3.Body, Margin = new Padding(0, 0, 0, 4),
+                DrawMode = DrawMode.OwnerDrawFixed, ItemHeight = Theme.Scale(this, 28), MaxDropDownItems = 14
+            };
+            var items = new List<(string? id, string text)> { (null, "Nothing") };
+            foreach (var (cat, ids) in Actions.Categories)
+                foreach (var id in ids.Where(i => choices.Any(c => c.Id == i)))
+                    items.Add((id, Actions.ById[id].Label + "   ·   " + cat));
+            foreach (var a in choices.Where(c => items.All(i => i.id != c.Id))) items.Add((a.Id, a.Label));
+            foreach (var it in items) combo.Items.Add(it.text);
+            combo.SelectedIndex = Math.Max(0, items.FindIndex(i => i.id == current?.Action));
+            combo.DrawItem += (_, e) =>
+            {
+                if (e.Index < 0) return;
+                bool sel = (e.State & DrawItemState.Selected) != 0;
+                using var bg = new SolidBrush(sel ? Theme.Tonal : Theme.Surface2);
+                e.Graphics.FillRectangle(bg, e.Bounds);
+                string t = items[e.Index].text;
+                int dot = t.IndexOf("   ·   ", StringComparison.Ordinal);
+                using var tb = new SolidBrush(Theme.Text);
+                using var mb = new SolidBrush(Theme.Faint);
+                var r = new Rectangle(e.Bounds.X + 8, e.Bounds.Y, e.Bounds.Width - 8, e.Bounds.Height);
+                var fmt = new StringFormat { LineAlignment = StringAlignment.Center, FormatFlags = StringFormatFlags.NoWrap, Trimming = StringTrimming.EllipsisCharacter };
+                if (dot > 0 && (e.State & DrawItemState.ComboBoxEdit) == 0)
+                {
+                    string main = t[..dot], cat = t[(dot + 7)..];
+                    var ms = e.Graphics.MeasureString(main, M3.Body);
+                    e.Graphics.DrawString(main, M3.Body, tb, r, fmt);
+                    e.Graphics.DrawString(cat, M3.Support, mb, new Rectangle(r.X + (int)ms.Width + 10, r.Y, Math.Max(0, r.Width - (int)ms.Width - 10), r.Height), fmt);
+                }
+                else e.Graphics.DrawString(dot > 0 ? t[..dot] : t, M3.Body, tb, r, fmt);
+            };
+            box.Controls.Add(combo);
+
+            string? curId = current?.Action;
+            var hint = M3.Hint(curId != null ? ActionHelp.For(curId) : slot.Hint, 700);
+            hint.MaximumSize = new Size(Theme.Scale(this, 700), 0);
+            box.Controls.Add(hint);
+
+            if (curId != null && Actions.IsCustom(curId))
+            {
+                var keys = new TextBox { Text = _s.Get(curId).Keys, Width = Theme.Scale(this, 300), BackColor = Theme.Surface2, ForeColor = Theme.Text, BorderStyle = BorderStyle.FixedSingle, PlaceholderText = "Keys, for example Ctrl+Shift+T" };
+                keys.Leave += (_, _) => { _s.Get(curId).Keys = keys.Text; Save(); };
+                box.Controls.Add(keys);
+            }
+
+            combo.SelectedIndexChanged += (_, _) =>
+            {
+                var pick = items[Math.Max(0, combo.SelectedIndex)].id;
+                BeginInvoke(() => Assign(slot, current, pick));
+            };
+            _editor.Controls.Add(box);
+        }
+        _editor.ResumeLayout(true);
+        Responsive();
+    }
+
+    private void Assign(Slot slot, Binding? current, string? pick)
+    {
+        if (current?.Action == pick) return;
+        _note = "";
+        if (current != null) current.Input = null;
+        if (pick != null)
+        {
+            var b = _s.Get(pick);
+            if (b.Input != null && !string.IsNullOrEmpty(b.Input.Control) && !b.Input.Control.StartsWith("A"))
+                _note = $"“{Actions.ById[pick].Label}” moved here from {MozaR3Preset.NameOf(b.Input.Control)}";
+            b.Input = MozaR3Preset.ForControl(_control, MozaR3Preset.NameOf(_control) + slot.Suffix);
+        }
+        Save();
+        _wheel.Invalidate();
+        BuildEditor();
+    }
+
+    // pick a button by pressing it
+    private bool _listening, _resumeWhenReleased;
+    private HashSet<string> _baseline = new();
+    private DateTime _listenStart;
+
+    private static HashSet<string> Pressed(List<DeviceState> devs) =>
+        devs.SelectMany(d => d.Pressed).Where(p => p.StartsWith("B") || p.StartsWith("H")).ToHashSet();
+
+    private void StartListening()
+    {
+        _listening = true; _listenStart = DateTime.Now;
+        _engine.LearningPaused = true;
+        _baseline = Pressed(_hid.Snapshot());
+        _listen.Text = "Listening… press any wheel button"; _listen.Style = PillButton.Kind.Filled;
+        _listen.Width = _listen.GetPreferredSize(Size.Empty).Width; _listen.Invalidate();
+    }
+
+    private void StopListening()
+    {
+        if (!_listening) return;
+        _listening = false; _resumeWhenReleased = true;
+        _listen.Text = "Press a button to pick it"; _listen.Style = PillButton.Kind.Tonal;
+        _listen.Width = _listen.GetPreferredSize(Size.Empty).Width; _listen.Invalidate();
+    }
+
+    private void Listen()
+    {
+        var now = Pressed(_hid.Snapshot());
+        if (_listening)
+        {
+            var fresh = now.Except(_baseline).FirstOrDefault();
+            _baseline.IntersectWith(now); // a released button can be picked next time
+            if (fresh != null) { StopListening(); SelectControl(fresh); }
+            else if ((DateTime.Now - _listenStart).TotalSeconds > 15) StopListening();
+        }
+        else if (_resumeWhenReleased && now.Count == 0)
+        {
+            // wait until the button is let go, so the picked button doesn't also fire its action
+            _resumeWhenReleased = false;
+            _engine.LearningPaused = false;
+        }
+    }
+
+    // ---------- Mouse ----------
+    private readonly ChoiceList _layout = new(), _clicks = new();
+    private SwitchRow _swap = null!, _both = null!;
+
+    private void BuildMouse()
+    {
+        var p = NewPage("Mouse mode", "How the pointer moves and which buttons click while you're in Mouse mode.");
+        var c1 = NewCard();
+        c1.Controls.Add(M3.Section("What moves the pointer"));
+        _layout.SetItems(new[]
+        {
+            ("Wheel and pedals", "Turn the wheel to move sideways, gas moves down, brake moves up. Most precise."),
+            ("D-pad", "The D-pad moves the pointer. It starts slow for small nudges and speeds up while held."),
+            ("Hybrid", "The wheel moves sideways and the D-pad moves up and down. Feet stay free."),
+        });
+        _layout.SelectedChanged += (_, _) => { if (!_loading) { _s.PointerLayout = Settings.PointerLayouts[Math.Max(0, _layout.SelectedIndex)].id; Save(); } };
+        c1.Controls.Add(_layout);
+        p.Controls.Add(c1);
+
+        var c2 = NewCard();
+        c2.Controls.Add(M3.Section("Which buttons click"));
+        _clicks.SetItems(new[]
+        {
+            ("Paddles", "Right paddle = left click (hold to drag), left paddle = right click. A and B stay Enter and Esc."),
+            ("A and B", "A = left click, B = right click. The paddles become Enter (right) and Esc (left)."),
+            ("B and A", "B = left click, A = right click. The paddles become Enter (right) and Esc (left)."),
+        });
+        _clicks.SelectedChanged += (_, _) =>
+        {
+            if (_loading) return;
+            _s.ApplyClickLayout(Settings.ClickLayouts[Math.Max(0, _clicks.SelectedIndex)].id);
+            Save(); _wheel.Invalidate(); BuildEditor();
+        };
+        c2.Controls.Add(_clicks);
+        p.Controls.Add(c2);
+
+        var c3 = NewCard();
+        c3.Controls.Add(M3.Section("Pedals"));
+        _swap = Switch("Swap the pedals", "Gas moves the pointer up and brake moves it down.", v => _s.SwapPedals = v);
+        _both = Switch("Press both pedals to find the pointer", "Jumps the pointer to the centre of the screen and flashes it.", v => _s.BothPedalsCentre = v);
+        c3.Controls.Add(_swap); c3.Controls.Add(_both);
+        p.Controls.Add(c3);
+
+        var c4 = NewCard();
+        c4.Controls.Add(M3.Section("Speed and feel"));
+        c4.Controls.Add(M3.Hint("Steering, each pedal, D-pad speed, repeat rate and scrolling are tuned live in the testpad, with a target test that suggests settings for you."));
+        var tune = new PillButton { Text = "Open tuning testpad", Style = PillButton.Kind.Filled, Glyph = "", AutoSize = true };
+        tune.Click += (_, _) => _openTestpad();
+        c4.Controls.Add(tune);
+        p.Controls.Add(c4);
+    }
+
+    // ---------- Console ----------
+    private readonly ChoiceList _paddles = new();
+
+    private void BuildConsole()
+    {
+        var p = NewPage("Console mode", "No pointer: the D-pad jumps between buttons, links and fields like a game menu.");
+        var c1 = NewCard();
+        c1.Controls.Add(M3.Section("Controls"));
+        foreach (var line in new[]
+                 {
+                     "D-pad  ·  move the highlight to the next item",
+                     "A  ·  select it. On a text box, A opens the keyboard",
+                     "B  ·  back (Esc)",
+                     "Wheel and pedals  ·  scroll",
+                     "START  ·  back to Mouse mode",
+                 })
+            c1.Controls.Add(new Label { Text = line, AutoSize = true, Font = M3.Body, ForeColor = Theme.Muted, Margin = new Padding(0, 2, 0, 4) });
+        p.Controls.Add(c1);
+
+        var c2 = NewCard();
+        c2.Controls.Add(M3.Section("Paddles"));
+        _paddles.SetItems(new[]
+        {
+            ("Switch apps", "Jump straight to the previous or next open app, without Alt+Tab or Task view."),
+            ("Switch tabs", "Previous or next tab in your browser and other tabbed apps."),
+        });
+        _paddles.SelectedChanged += (_, _) => { if (!_loading) SetPaddles(_paddles.SelectedIndex == 0); };
+        c2.Controls.Add(_paddles);
+        p.Controls.Add(c2);
+
+        var c3 = NewCard();
+        c3.Controls.Add(M3.Section("Firefox"));
+        c3.Controls.Add(M3.Hint("Firefox keeps its page elements private unless accessibility is on. This turns it on in every Firefox profile. Restart Firefox afterwards."));
+        var ff = new PillButton { Text = "Fix Firefox for Console mode", Glyph = "", AutoSize = true };
         ff.Click += (_, _) =>
         {
             int n = FirefoxFix.Apply();
             MessageBox.Show(this, n == 0 ? "No Firefox profile was found." :
                 $"Turned on accessibility in {n} Firefox profile(s). Close and reopen Firefox for it to take effect.", "WheelDesk");
         };
-        p.Controls.Add(ff);
-
-        // 4. tuning
-        p.Controls.Add(L("Tuning", true));
-        var tune = new Button { Text = "Open tuning testpad…", Width = 330, Height = 36, Tag = "primary" };
-        tune.Click += (_, _) => _openTestpad();
-        p.Controls.Add(tune);
-        p.Controls.Add(L("Steering, each pedal, D-pad speed, repeat rate and scrolling are tuned live in the testpad."));
-
-        p.Controls.Add(L("Behaviour", true));
-        _autoKb.Text = "Open the keyboard automatically in text boxes"; _autoKb.AutoSize = true;
-        _menu.Text = "Menu mode: D-pad / A / B navigate Start, search, Alt+Tab and menus"; _menu.AutoSize = true;
-        p.Controls.Add(_autoKb); p.Controls.Add(_menu);
-        _nav.Text = "D-pad moves the keyboard highlight while it is open"; _nav.AutoSize = true;
-        _fs.Text = "Pause automatically in full-screen games"; _fs.AutoSize = true;
-        _autostart.Text = "Start WheelDesk with Windows"; _autostart.AutoSize = true;
-        p.Controls.Add(_nav); p.Controls.Add(_fs); p.Controls.Add(_autostart);
-        p.Controls.Add(L("Also pause while these apps are in front (exe names, ; separated):"));
-        _apps.Multiline = true; _apps.Width = 330; _apps.Height = 56; _apps.ScrollBars = ScrollBars.Vertical;
-        p.Controls.Add(_apps);
-
-        LoadOptions();
-        _swap.CheckedChanged += (_, _) => { if (!_loadingOpts) { _s.SwapPedals = _swap.Checked; Save(); } };
-        _layout.SelectedIndexChanged += (_, _) => { if (!_loadingOpts) { _s.PointerLayout = Settings.PointerLayouts[Math.Max(0, _layout.SelectedIndex)].id; Save(); } };
-        _both.CheckedChanged += (_, _) => { if (!_loadingOpts) { _s.BothPedalsCentre = _both.Checked; Save(); } };
-        _modeBox.SelectedIndexChanged += (_, _) => { if (!_loadingOpts) { _s.NavMode = _modeBox.SelectedIndex == 1 ? "Console" : "Mouse"; Save(); } };
-        _autoKb.CheckedChanged += (_, _) => { if (!_loadingOpts) { _s.AutoKeyboard = _autoKb.Checked; Save(); } };
-        _menu.CheckedChanged += (_, _) => { if (!_loadingOpts) { _s.MenuMode = _menu.Checked; Save(); } };
-        _clicks.SelectedIndexChanged += (_, _) =>
-        {
-            if (_loadingOpts) return;
-            _s.ApplyClickLayout(Settings.ClickLayouts[Math.Max(0, _clicks.SelectedIndex)].id);
-            Save(); FillGrid();
-        };
-        _nav.CheckedChanged += (_, _) => { if (_loadingOpts) return; _s.OskControllerNav = _nav.Checked; Save(); };
-        _fs.CheckedChanged += (_, _) => { if (_loadingOpts) return; _s.PauseInFullscreenGames = _fs.Checked; Save(); };
-        _apps.Leave += (_, _) => { _s.PauseForApps = _apps.Text; Save(); };
-        _autostart.CheckedChanged += (_, _) => { if (!_loadingOpts) SetAutostart(_autostart.Checked); };
+        c3.Controls.Add(ff);
+        p.Controls.Add(c3);
     }
 
+    /// <summary>Moves the console-mode paddle bindings between app switching and tab switching.</summary>
+    private void SetPaddles(bool apps)
+    {
+        foreach (var (tab, app) in new[] { ("ConPrevTab", "ConPrevApp"), ("ConNextTab", "ConNextApp") })
+        {
+            var from = _s.Get(apps ? tab : app);
+            var to = _s.Get(apps ? app : tab);
+            if (from.Input != null) { to.Input = from.Input; from.Input = null; }
+        }
+        Save(); _wheel.Invalidate(); BuildEditor();
+    }
+
+    // ---------- Keyboard ----------
+    private SwitchRow _autoKb = null!, _kbStart = null!, _kbNav = null!;
+
+    private void BuildKeyboard()
+    {
+        var p = NewPage("Keyboard", "The on-screen keyboard never steals focus, so you type straight into the app behind it.");
+        var c1 = NewCard();
+        _autoKb = Switch("Open the keyboard by itself", "Mouse mode: when you click into a text box. Console mode: when A selects one.", v => _s.AutoKeyboard = v);
+        _kbStart = Switch("Also in Start and Windows search", "Off: they open quietly, press HOME when you want to type.", v => _s.KeyboardInStartSearch = v);
+        _kbNav = Switch("D-pad moves the key highlight", "While the keyboard is open, the D-pad picks keys instead of moving the pointer.", v => _s.OskControllerNav = v);
+        c1.Controls.Add(_autoKb); c1.Controls.Add(_kbStart); c1.Controls.Add(_kbNav);
+        p.Controls.Add(c1);
+
+        var c2 = NewCard();
+        c2.Controls.Add(M3.Section("While it's open"));
+        foreach (var line in new[] { "R  ·  type the highlighted key", "A  ·  Enter and close", "B  ·  leave the text box and close", "X  ·  backspace", "Y  ·  space", "HOME  ·  show or hide it any time" })
+            c2.Controls.Add(new Label { Text = line, AutoSize = true, Font = M3.Body, ForeColor = Theme.Muted, Margin = new Padding(0, 2, 0, 4) });
+        c2.Controls.Add(M3.Hint("Change these on the Buttons page under “While the keyboard is open”."));
+        p.Controls.Add(c2);
+    }
+
+    // ---------- General ----------
+    private SwitchRow _autostart = null!, _menu = null!, _fs = null!;
+    private readonly TextBox _apps = new();
+
+    private void BuildGeneral()
+    {
+        var p = NewPage("General", "Startup, menus and when WheelDesk steps aside for games.");
+        var c1 = NewCard();
+        _autostart = new SwitchRow { Text = "Start with Windows", Hint = "Runs quietly in the tray after you sign in." };
+        _autostart.CheckedChanged += (_, _) => { if (!_loading) SetAutostart(_autostart.Checked); };
+        _menu = Switch("Game-style controls in menus", "In Start, search, Alt+Tab and right-click menus: D-pad moves, A selects, B goes back.", v => _s.MenuMode = v);
+        c1.Controls.Add(_autostart); c1.Controls.Add(_menu);
+        p.Controls.Add(c1);
+
+        var c2 = NewCard();
+        c2.Controls.Add(M3.Section("Games"));
+        _fs = Switch("Pause in full-screen games", "Your wheel goes back to being a wheel while a full-screen game is in front.", v => _s.PauseInFullscreenGames = v);
+        c2.Controls.Add(_fs);
+        c2.Controls.Add(M3.Hint("Also pause while these apps are in front (exe names separated by ;):"));
+        _apps.Multiline = true; _apps.Width = 600; _apps.Height = 64; // 96-DPI units: the form scales them
+        _apps.BackColor = Theme.Surface2; _apps.ForeColor = Theme.Text; _apps.BorderStyle = BorderStyle.None;
+        _apps.Leave += (_, _) => { _s.PauseForApps = _apps.Text; Save(); };
+        c2.Controls.Add(_apps);
+        p.Controls.Add(c2);
+
+        var c3 = NewCard();
+        c3.Controls.Add(M3.Section("Reset"));
+        c3.Controls.Add(M3.Hint("Go back to the built-in MOZA R3 layout and default speeds."));
+        var reset = new PillButton { Text = "Reset to defaults", Style = PillButton.Kind.Outlined, AutoSize = true };
+        reset.Click += (_, _) =>
+        {
+            if (MessageBox.Show(this, "Go back to the built-in MOZA R3 layout and default settings?", "WheelDesk", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
+            _s = Settings.Defaults(); _s.FirstRunDone = true; _replaceSettings(_s); Save(); LoadOptions(); BuildEditor(); _wheel.Invalidate();
+        };
+        c3.Controls.Add(reset);
+        p.Controls.Add(c3);
+    }
+
+    // ---------- Devices ----------
+    private readonly TextBox _live = new();
+
+    private void BuildDevices()
+    {
+        var p = NewPage("Devices", "What Windows sees from your wheel and pedals, live. Handy when something doesn't respond.");
+        var c = NewCard();
+        _live.Multiline = true; _live.ReadOnly = true; _live.BorderStyle = BorderStyle.None; _live.ScrollBars = ScrollBars.None;
+        _live.Font = new Font("Cascadia Mono", 9.5f); _live.BackColor = Theme.Surface; _live.ForeColor = Theme.Muted;
+        _live.Width = 700; _live.Height = 420;
+        c.Controls.Add(_live);
+        p.Controls.Add(c);
+    }
+
+    // ---------- load / save ----------
     private void LoadOptions()
     {
-        _loadingOpts = true;
-        _swap.Checked = _s.SwapPedals;
+        _loading = true;
+        _mode.SelectedIndex = _s.IsConsole ? 1 : 0;
+        UpdateModeHint();
         _layout.SelectedIndex = Math.Max(0, Array.FindIndex(Settings.PointerLayouts, l => l.id == _s.PointerLayout));
         _clicks.SelectedIndex = Math.Max(0, Array.FindIndex(Settings.ClickLayouts, l => l.id == _s.ClickButtons));
+        _swap.Checked = _s.SwapPedals;
         _both.Checked = _s.BothPedalsCentre;
+        _paddles.SelectedIndex = _s.Get("ConPrevTab").Input != null && _s.Get("ConPrevApp").Input == null ? 1 : 0;
         _autoKb.Checked = _s.AutoKeyboard;
-        _modeBox.SelectedIndex = _s.IsConsole ? 1 : 0;
+        _kbStart.Checked = _s.KeyboardInStartSearch;
+        _kbNav.Checked = _s.OskControllerNav;
+        _autostart.Checked = IsAutostart();
         _menu.Checked = _s.MenuMode;
-        _nav.Checked = _s.OskControllerNav;
         _fs.Checked = _s.PauseInFullscreenGames;
         _apps.Text = _s.PauseForApps;
-        _autostart.Checked = IsAutostart();
-        _loadingOpts = false;
+        _loading = false;
+        UpdateStatus();
     }
 
     private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
@@ -231,183 +597,16 @@ public sealed class SettingsForm : Form
 
     private void Save()
     {
-        try { _s.Save(); } catch (Exception ex) { _prompt.Text = "Could not save settings: " + ex.Message; }
-    }
-
-    // ---------- grid ----------
-    private Binding? BindingAt(int row) =>
-        row >= 0 && row < _grid.Rows.Count && _grid.Rows[row].Tag is string id ? _s.Get(id) : null;
-
-    private int RowOf(string action)
-    {
-        foreach (DataGridViewRow r in _grid.Rows) if (r.Tag as string == action) return r.Index;
-        return -1;
-    }
-
-    /// <summary>Fills the grid grouped by category, with a header row per group.</summary>
-    private void FillGrid()
-    {
-        _grid.Rows.Clear();
-        var headerFont = new Font(Theme.Small, FontStyle.Bold);
-        var seen = new HashSet<string>();
-        foreach (var (name, ids) in Actions.Categories.Append(("Other", Actions.All.Select(a => a.Id).ToArray())))
-        {
-            var items = ids.Where(id => Actions.ById.ContainsKey(id) && seen.Add(id)).ToList();
-            if (items.Count == 0) continue;
-
-            int h = _grid.Rows.Add(name.ToUpperInvariant(), "", "");
-            var hr = _grid.Rows[h];
-            hr.ReadOnly = true;
-            hr.Height = Theme.Scale(_grid, 30);
-            foreach (DataGridViewCell c in hr.Cells)
-            {
-                c.Style.BackColor = Theme.Bg; c.Style.SelectionBackColor = Theme.Bg;
-                c.Style.ForeColor = Theme.Accent; c.Style.SelectionForeColor = Theme.Accent;
-                c.Style.Font = headerFont;
-            }
-            // header rows have no buttons
-            hr.Cells[3] = new DataGridViewTextBoxCell(); hr.Cells[4] = new DataGridViewTextBoxCell();
-            hr.Cells[3].Style = hr.Cells[0].Style; hr.Cells[4].Style = hr.Cells[0].Style;
-
-            foreach (var id in items)
-            {
-                var bnd = _s.Get(id);
-                var def = Actions.ById[id];
-                int i = _grid.Rows.Add("    " + def.Label, bnd.Input?.Describe() ?? "", Actions.IsCustom(id) ? bnd.Keys : def.DefaultKeys);
-                var row = _grid.Rows[i];
-                row.Tag = id;
-                row.Cells[2].ReadOnly = !Actions.IsCustom(id);
-                if (!Actions.IsCustom(id)) row.Cells[2].Style.ForeColor = Theme.Muted;
-                if (def.Kind == ActionKind.Axis) row.Cells[0].Style.ForeColor = Color.FromArgb(120, 190, 255);
-            }
-        }
-    }
-
-    private void Grid_CellContentClick(object? sender, DataGridViewCellEventArgs e)
-    {
-        if (BindingAt(e.RowIndex) is not { } b) return;
-        if (e.ColumnIndex == 3) { _wizard.Clear(); StartLearn(b.Action); }
-        if (e.ColumnIndex == 4) { b.Input = null; Save(); _grid.Rows[e.RowIndex].Cells[1].Value = ""; }
-    }
-
-    // ---------- learning ----------
-    private void StartWizard()
-    {
-        _wizard.Clear();
-        foreach (var a in Actions.All.Where(a => a.InQuickSetup)) _wizard.Enqueue(a.Id);
-        NextWizardStep();
-    }
-
-    private void NextWizardStep()
-    {
-        if (_wizard.Count > 0) StartLearn(_wizard.Dequeue());
-        else
-        {
-            _s.FirstRunDone = true; Save();
-            _prompt.Text = "Done! Try it now. Fine-tune sensitivity on the right, or click Learn on any row.";
-        }
-    }
-
-    private void StartLearn(string action)
-    {
-        var def = Actions.ById[action];
-        _learnAction = action;
-        _engine.LearningPaused = true;
-        _baseline = _hid.Snapshot();
-        _learnStarted = DateTime.Now;
-        _thresholdAt = DateTime.MinValue;
-        _bestDev = 0; _bestAxis = null;
-        string hint = def.Hint.Length > 0 ? def.Hint : $"Press the button for “{def.Label}”";
-        _prompt.Text = (_wizard.Count > 0 ? $"[{_wizard.Count} more after this]  " : "") + hint + "…";
-        _skip.Visible = _cancelLearn.Visible = true;
-        int row = RowOf(action);
-        if (row >= 0) { _grid.ClearSelection(); _grid.Rows[row].Selected = true; _grid.FirstDisplayedScrollingRowIndex = Math.Max(0, row - 3); }
-    }
-
-    private void FinishLearn(InputRef? result)
-    {
-        if (_learnAction == null) return;
-        string action = _learnAction;
-        _learnAction = null;
-        _skip.Visible = _cancelLearn.Visible = false;
-        if (result != null)
-        {
-            _s.Get(action).Input = result;
-            Save();
-            int row = RowOf(action);
-            if (row >= 0) _grid.Rows[row].Cells[1].Value = result.Describe();
-            _prompt.Text = $"✔ {Actions.ById[action].Label} = {result.Describe()}";
-        }
-        else _prompt.Text = "Skipped.";
-
-        if (_wizard.Count > 0)
-        {
-            // short pause so the button that was just learned isn't picked up again
-            var t = new System.Windows.Forms.Timer { Interval = 700 };
-            t.Tick += (_, _) => { t.Stop(); t.Dispose(); NextWizardStep(); };
-            t.Start();
-        }
-        else
-        {
-            if (_s.Bindings.Any(b => b.Input != null)) { _s.FirstRunDone = true; Save(); }
-            var t = new System.Windows.Forms.Timer { Interval = 600 };
-            t.Tick += (_, _) => { t.Stop(); t.Dispose(); if (_learnAction == null) _engine.LearningPaused = false; };
-            t.Start();
-        }
+        try { _s.Save(); }
+        catch (Exception ex) { _statusSub.Text = "Could not save settings: " + ex.Message; }
     }
 
     private void OnTimer()
     {
-        if (++_liveTick % 4 == 0) UpdateLive();
-        if (_learnAction == null || _baseline == null) return;
-
-        var def = Actions.ById[_learnAction];
-        var now = _hid.Snapshot();
-        if ((DateTime.Now - _learnStarted).TotalSeconds > 20) { _prompt.Text = "Nothing detected – skipped."; FinishLearn(null); return; }
-
-        if (def.Kind == ActionKind.Button)
-        {
-            foreach (var d in now)
-            {
-                var b = _baseline.FirstOrDefault(x => x.Key == d.Key);
-                foreach (var p in d.Pressed)
-                    if (b == null || !b.Pressed.Contains(p))
-                    {
-                        FinishLearn(new InputRef { Device = d.Key, DeviceName = d.Name, Control = p });
-                        return;
-                    }
-            }
-            return;
-        }
-
-        // axis: find the axis that moved the most
-        double threshold = _learnAction == "PointerX" ? 0.015 : 0.3;
-        foreach (var d in now)
-        {
-            var b = _baseline.FirstOrDefault(x => x.Key == d.Key);
-            if (b == null) continue;
-            foreach (var kv in d.Axes)
-            {
-                if (!b.Axes.TryGetValue(kv.Key, out var rest)) continue;
-                double dev = Math.Abs(kv.Value - rest);
-                if (dev > _bestDev)
-                {
-                    _bestDev = dev;
-                    _bestAxis = (d.Key, d.Name, kv.Key, rest, kv.Value);
-                }
-            }
-        }
-        if (_bestAxis == null || _bestDev < threshold) return;
-        if (_thresholdAt == DateTime.MinValue) _thresholdAt = DateTime.Now;
-
-        var ba = _bestAxis.Value;
-        var cur = now.FirstOrDefault(x => x.Key == ba.dev);
-        double curVal = cur != null && cur.Axes.TryGetValue(ba.ctl, out var cv) ? cv : ba.extreme;
-        bool returned = Math.Abs(curVal - ba.rest) < _bestDev * 0.25;
-        if (returned || (DateTime.Now - _thresholdAt).TotalSeconds > 3)
-        {
-            FinishLearn(new InputRef { Device = ba.dev, DeviceName = ba.devName, Control = ba.ctl, Rest = ba.rest, Full = ba.extreme });
-        }
+        _tick++;
+        if (_listening || _resumeWhenReleased) Listen();
+        if (_rail.SelectedIndex == 0 && _tick % 12 == 0) UpdateStatus();
+        if (_rail.SelectedIndex == 6 && _tick % 4 == 0) UpdateLive();
     }
 
     private void UpdateLive()
@@ -415,22 +614,22 @@ public sealed class SettingsForm : Form
         var sb = new StringBuilder();
         var devs = _hid.Snapshot();
         if (devs.Count == 0)
-            sb.AppendLine("No game controller has sent input yet.\r\nMove the wheel or press a button.\r\n\r\nIf nothing shows up: make sure the R3\r\nis in PC mode (not Xbox mode) and\r\nconnected by USB.");
+            sb.AppendLine("No game controller has sent input yet.\r\nMove the wheel or press a button.\r\n\r\nIf nothing shows up: make sure the R3 is in PC mode\r\n(hold S1 + S2) and connected by USB.");
         foreach (var d in devs.OrderBy(d => d.Name))
         {
             sb.AppendLine($"■ {d.Name}  [{d.Key}]");
             foreach (var kv in d.Axes.OrderBy(k => k.Key))
             {
-                int bars = (int)Math.Round(kv.Value * 20);
+                int bars = (int)Math.Round(kv.Value * 24);
                 string label = d.AxisNames.TryGetValue(kv.Key, out var n) ? n : kv.Key;
-                sb.AppendLine($"  {label,-12} {new string('█', bars)}{new string('·', 20 - bars)} {kv.Value:0.000}");
+                sb.AppendLine($"  {label,-12} {new string('█', bars)}{new string('·', 24 - bars)} {kv.Value:0.000}");
             }
-            var pressed = d.Pressed.Select(p => HidInput.ControlLabel(p)).ToList();
+            var pressed = d.Pressed.Select(p => MozaR3Preset.NameOf(p) + (MozaR3Preset.Names.ContainsKey(p) ? $" ({HidInput.ControlLabel(p)})" : "")).ToList();
             sb.AppendLine("  Pressed: " + (pressed.Count == 0 ? "–" : string.Join(", ", pressed)));
             sb.AppendLine();
         }
         sb.AppendLine(_engine.Paused
-            ? "Status: PAUSED" + (_engine.LearningPaused ? " (learning)" : _engine.AutoPaused ? $" ({_engine.AutoPauseReason})" : "")
+            ? "Status: paused" + (_engine.LearningPaused ? " (picking a button)" : _engine.AutoPaused ? $" ({_engine.AutoPauseReason})" : "")
             : "Status: active");
         if (_live.Text != sb.ToString()) _live.Text = sb.ToString();
     }

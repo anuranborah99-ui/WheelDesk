@@ -12,8 +12,25 @@ public static class MozaR3Preset
 {
     public static InputRef Btn(int n, string name) => new() { Control = $"B9.{n}", DeviceName = name };
 
+    /// <summary>Names printed on the R3 wheel for each control id.</summary>
+    public static readonly System.Collections.Generic.Dictionary<string, string> Names = new()
+    {
+        ["B9.1"] = "A", ["B9.2"] = "B", ["B9.3"] = "Y", ["B9.4"] = "X",
+        ["B9.5"] = "D-pad up", ["B9.6"] = "D-pad right", ["B9.7"] = "D-pad down", ["B9.8"] = "D-pad left",
+        ["H1.39.0.U"] = "D-pad up", ["H1.39.0.R"] = "D-pad right", ["H1.39.0.D"] = "D-pad down", ["H1.39.0.L"] = "D-pad left",
+        ["B9.13"] = "Left paddle", ["B9.14"] = "Right paddle",
+        ["B9.19"] = "N", ["B9.20"] = "WIP", ["B9.21"] = "FL", ["B9.22"] = "CAM", ["B9.23"] = "RADIO", ["B9.24"] = "S1", ["B9.25"] = "HOME",
+        ["B9.32"] = "P", ["B9.33"] = "BOX", ["B9.34"] = "PL", ["B9.35"] = "R", ["B9.36"] = "START", ["B9.37"] = "S2", ["B9.38"] = "MENU",
+    };
+
+    public static string NameOf(string control) => Names.TryGetValue(control, out var n) ? n : HidInput.ControlLabel(control);
+
+    /// <summary>An input for any wheel control id (D-pad directions keep their button fallback).</summary>
+    public static InputRef ForControl(string control, string name) =>
+        control.StartsWith("H1.39.0.") ? Hat(control[^1..], name) : new InputRef { Control = control, DeviceName = name };
+
     /// <summary>D-pad: hat switch, with buttons 5-8 (up/right/down/left) as a fallback some firmware reports.</summary>
-    private static InputRef Hat(string d, string name) => new()
+    public static InputRef Hat(string d, string name) => new()
     {
         Control = $"H1.39.0.{d}", DeviceName = name,
         Alternatives = new() { "B9." + (d switch { "U" => 5, "R" => 6, "D" => 7, _ => 8 }) }
@@ -44,8 +61,8 @@ public static class MozaR3Preset
         s.Get("Start").Input = Btn(33, "BOX");
         s.Get("ModeToggle").Input = Btn(36, "START");
         s.Get("TaskView").Input = Btn(32, "P");
-        s.Get("ConPrevTab").Input = Btn(13, "Left paddle (console)");
-        s.Get("ConNextTab").Input = Btn(14, "Right paddle (console)");
+        s.Get("ConPrevApp").Input = Btn(13, "Left paddle (console)");
+        s.Get("ConNextApp").Input = Btn(14, "Right paddle (console)");
         s.Get("LayerVertical").Input = Btn(35, "R (hold)");
         s.Get("Paste").Input = Btn(34, "PL");
         // menus (Start, search, Alt+Tab): A selects, B goes back, even when A/B are set to click

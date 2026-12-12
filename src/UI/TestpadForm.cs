@@ -121,7 +121,7 @@ public sealed class TestpadForm : Form
         for (int i = 1; i <= 300; i++) scrollList.Items.Add($"  Scroll test line {i}: hold CAM and turn, or use the clutch");
         right.Controls.Add(scrollList);
 
-        var reset = new Button { Text = "Reset tuning to defaults", Width = 340, Margin = new Padding(0, 16, 0, 0) };
+        var reset = new PillButton { Text = "Reset tuning to defaults", Width = 340, Margin = new Padding(0, 16, 0, 0) };
         reset.Click += (_, _) => { CopyTuning(new Settings(), _settings()); Save(); LoadValues(); };
         right.Controls.Add(reset);
 

@@ -29,7 +29,7 @@ public sealed class TrayApp : ApplicationContext
         try { _settings.Save(); } catch { }
         if (_settings.IsConsole)
         {
-            _toast.Pop("Console mode", "D-pad: move  ·  A: select  ·  B: back  ·  wheel: scroll  ·  paddles: tabs  ·  START: mouse mode");
+            _toast.Pop("Console mode", "D-pad: move  ·  A: select  ·  B: back  ·  wheel: scroll  ·  paddles: switch app  ·  START: mouse mode");
             _nav.Begin();
         }
         else
@@ -43,14 +43,25 @@ public sealed class TrayApp : ApplicationContext
     private bool _oskAuto;
 
     /// <summary>Text box focused: open the keyboard. Focus moved elsewhere: close it again if it opened by itself.</summary>
-    private void OnTextFocus(bool text)
+    private void OnTextFocus(bool text, string exe)
     {
         if (!_settings.AutoKeyboard || _engine.Paused) return;
         if (text)
         {
-            if (!_osk.Visible) { _osk.PlaceOnScreen(); _osk.Show(); _oskAuto = true; }
+            // console mode: only A on a text box opens it (see OpenForText), not focus jumping around
+            if (_settings.IsConsole) return;
+            // Start and Windows search put the cursor in their search box straight away
+            if (!_settings.KeyboardInStartSearch && Foreground.IsStartOrSearch(exe)) return;
+            OpenForText();
         }
         else if (_oskAuto && _osk.Visible) { _osk.Hide(); _oskAuto = false; }
+    }
+
+    /// <summary>Opens the keyboard because the user deliberately picked a text box (A in console mode, or a click).</summary>
+    private void OpenForText()
+    {
+        if (!_settings.AutoKeyboard || _engine.Paused) return;
+        if (!_osk.Visible) { _osk.PlaceOnScreen(); _osk.Show(); _oskAuto = true; }
     }
 
     public TrayApp(bool startHidden)
@@ -82,16 +93,22 @@ public sealed class TrayApp : ApplicationContext
         _engine.OpenTestpad += ShowTestpad;
         _engine.HideKeyboard += () => { _osk.Hide(); _oskAuto = false; };
         var ui = SynchronizationContext.Current!;
-        _focus = new FocusWatcher(text => ui.Post(_ => OnTextFocus(text), null));
+        _focus = new FocusWatcher((text, exe) => ui.Post(_ => OnTextFocus(text, exe), null));
         _focus.Start();
         _highlight = new NavHighlight();
         _nav = new Navigator(ui);
         _nav.HighlightChanged += r => _highlight.ShowAt(r);
         _engine.Nav = _nav;
-        _nav.Selected += () => _focus.CheckSoon();
-        _engine.Clicked += () => _focus.CheckSoon();
+        _nav.Selected += () => _focus.CheckSoon(() => ui.Post(_ => OpenForText(), null));
+        _engine.Clicked += () =>
+        {
+            // a click into a text box that already had focus fires no focus event; Start/search stays quiet
+            if (!_settings.KeyboardInStartSearch && Foreground.IsStartOrSearch(Foreground.ForegroundExe())) return;
+            _focus.CheckSoon(() => ui.Post(_ => OpenForText(), null));
+        };
         _toast = new Toast();
         _engine.ModeChanged += ToggleMode;
+        _engine.AppSwitched += title => _toast.Pop(title.Length > 60 ? title[..57] + "…" : title, "Paddles: previous / next app", 900);
         _nav.FellBackToTab += exe =>
         {
             bool ff = exe.Equals("firefox.exe", StringComparison.OrdinalIgnoreCase);
@@ -105,6 +122,7 @@ public sealed class TrayApp : ApplicationContext
         _engine.OskPress += () => _osk.PressHighlighted();
         _engine.PauseStateChanged += UpdateTray;
         _engine.Start();
+        TrimSoon(8000);
         UpdateTray();
 
         if (!_settings.FirstRunDone)
@@ -115,6 +133,25 @@ public sealed class TrayApp : ApplicationContext
         }
         else if (!startHidden) ShowCheatSheet();
         else _tray.ShowBalloonTip(2500, "WheelDesk is running", "Your wheel now controls the mouse. Right-click the tray icon for options.", ToolTipIcon.Info);
+    }
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+    private static extern bool SetProcessWorkingSetSize(IntPtr process, IntPtr min, IntPtr max);
+
+    /// <summary>
+    /// Once the windows are closed WheelDesk only sits in the tray: release the memory the UI used
+    /// (startup code, window bitmaps) so the idle footprint stays small.
+    /// </summary>
+    private static void TrimSoon(int ms = 1500)
+    {
+        var t = new System.Windows.Forms.Timer { Interval = ms };
+        t.Tick += (_, _) =>
+        {
+            t.Stop(); t.Dispose();
+            GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
+            try { SetProcessWorkingSetSize(System.Diagnostics.Process.GetCurrentProcess().Handle, (IntPtr)(-1), (IntPtr)(-1)); } catch { }
+        };
+        t.Start();
     }
 
     private void ToggleKeyboard()
@@ -129,6 +166,7 @@ public sealed class TrayApp : ApplicationContext
     {
         if (_testpad is { IsDisposed: false }) { _testpad.Activate(); return; }
         _testpad = new TestpadForm(_engine, () => _settings);
+        _testpad.FormClosed += (_, _) => TrimSoon();
         _testpad.Show();
         _testpad.Activate();
     }
@@ -138,6 +176,7 @@ public sealed class TrayApp : ApplicationContext
     {
         if (_sheet is { IsDisposed: false }) { _sheet.Activate(); return; }
         _sheet = new CheatSheetForm(_settings, ShowSettings, ShowTestpad);
+        _sheet.FormClosed += (_, _) => TrimSoon();
         _sheet.Show();
         _sheet.Activate();
     }
@@ -145,7 +184,8 @@ public sealed class TrayApp : ApplicationContext
     private void ShowSettings()
     {
         if (_settingsForm is { IsDisposed: false }) { _settingsForm.Activate(); return; }
-        _settingsForm = new SettingsForm(_hid, _engine, _settings, s => { _settings = s; _engine.Apply(s); }, ShowTestpad);
+        _settingsForm = new SettingsForm(_hid, _engine, _settings, s => { _settings = s; _engine.Apply(s); }, ShowTestpad, ShowCheatSheet);
+        _settingsForm.FormClosed += (_, _) => TrimSoon();
         _settingsForm.Show();
         _settingsForm.Activate();
     }

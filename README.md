@@ -33,6 +33,7 @@ It's a single self-contained exe with no installer and no .NET install needed.
 - **Scales to any display**, from a small laptop to a 4K TV, and across monitors with different scaling.
 - **Stays out of games.** Pauses itself in full-screen games and listed sim racing titles.
 - **Background input** through Raw Input HID, so it works whatever app is in front and has no 32-button limit.
+- **Light on your PC.** It sleeps while the wheel is untouched (about zero CPU in the tray) and wakes instantly on the next input.
 
 | Console mode | Keyboard that opens itself |
 |---|---|
@@ -61,9 +62,9 @@ It's designed for hands at 9 and 3 o'clock: fingers on the paddles, thumbs on th
 | Turn the wheel | Pointer left/right (knob style) | | | Scroll |
 | Gas / brake | Pointer down / up | | | Scroll down / up |
 | Clutch (if fitted) | Scroll down | | | |
-| Right paddle | Left click (hold to drag) | | | Next tab |
-| Left paddle | Right click | | | Previous tab |
-| A | Enter | **Enter + close keyboard** | Select / pick window | **Click the item** |
+| Right paddle | Left click (hold to drag) | | | Next app |
+| Left paddle | Right click | | | Previous app |
+| A | Enter | **Enter + close keyboard** | Select / pick window | **Click the item** (on a text box: open the keyboard) |
 | B | Esc | **Leave text box + close keyboard** | Back / cancel | Back (Esc) |
 | X | **Go home (show desktop)** | Backspace | | |
 | Y | **Alt+Tab** (tap again for next) | Space | | |
@@ -99,10 +100,10 @@ A big badge on screen shows which mode you're in.
 
 **Console mode** has no pointer, just like a game menu:
 
-- **D-pad:** a yellow frame jumps to the nearest button, link, tab, list item or text field in that direction. At the edge of the page it scrolls.
+- **D-pad:** a slim, softly glowing frame glides to the nearest button, link, tab, list item or text field in that direction. At the edge of the page it scrolls.
 - **A:** selects the highlighted item. **B:** goes back (Esc).
 - **Wheel and pedals:** scroll the page.
-- **Paddles:** previous / next browser tab.
+- **Paddles:** jump straight to the previous / next open app (no Alt+Tab or Task view on screen). You can switch them to browser tabs in Settings › Console.
 - **In a text box:** the D-pad moves the text cursor.
 - **Apps that don't describe their buttons to Windows:** the D-pad falls back to Tab / Shift+Tab focus moves, and a badge tells you.
 
@@ -126,23 +127,17 @@ Settings or the testpad.
 
 <p align="center"><img src="docs/settings.png" alt="Settings window" width="800"></p>
 
-Right-click the tray icon and choose **Settings**. The left side starts with the **Mode**, then the
-Mouse-mode options (pointer layout, click buttons, pedals), the Console-mode options, tuning and behaviour.
-The right side lists every action, grouped into easy categories:
+Right-click the tray icon and choose **Settings**. It's a Material You style window with tabs down the side:
 
-| Category | What's in it |
+| Tab | What's there |
 |---|---|
-| Pointer & clicks | Pointer movement, left / right / middle / double click, find pointer |
-| Scrolling | Scroll layer, pedal and button scrolling |
-| Navigation | Mode switch, arrows, Enter, Esc, Tab, console select / back / tabs, menu controls |
-| Keyboard & typing | Show / hide keyboard, keyboard keys, backspace, voice typing |
-| Windows & apps | Start, Alt+Tab, task view, desktop, quick settings, back / forward, close window |
-| Editing | Copy, paste |
-| Media & volume | Volume up / down, play / pause |
-| Custom key combos | Four slots for any shortcut you like |
-| WheelDesk | Pause WheelDesk, open the testpad |
-
-Click **Learn** on any row and press a control to change it.
+| Home | Whether your wheel is connected, an on/off switch, Mouse / Console mode and quick links. Nothing else. |
+| Buttons | The wheel picture. **Pick a button** (click it, or press it on the wheel), then choose what it does from a list grouped by category, with a one-line hint for every action. Each button can also do something different in Console mode, while the keyboard is open, in menus, or when held. |
+| Mouse | What moves the pointer, which buttons click, pedal options, and the tuning testpad. |
+| Console | How Console mode works, what the paddles do (switch apps or switch tabs), and the Firefox fix. |
+| Keyboard | When the keyboard opens by itself, and the keys you use while it's open. |
+| General | Start with Windows, game-style menus, pausing for games, reset. |
+| Devices | What Windows sees from your wheel and pedals, live. |
 
 ## Display scaling
 

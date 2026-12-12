@@ -43,6 +43,59 @@ public sealed class WheelDiagram : Control
         new("B9.38", "MENU", 920, 1018, true, 1312),
     };
 
+    /// <summary>Every physical control you can click on the picture: control id, centre and radius (design units).</summary>
+    public static readonly (string id, float x, float y, float r)[] Hotspots =
+    {
+        ("B9.21", 780, 630, 30), ("B9.20", 688, 580, 30), ("B9.19", 625, 610, 30), ("B9.13", 512, 600, 60),
+        ("H1.39.0.U", 657, 688, 26), ("H1.39.0.D", 657, 762, 26), ("H1.39.0.L", 620, 725, 26), ("H1.39.0.R", 694, 725, 26),
+        ("B9.22", 622, 858, 30), ("B9.23", 745, 937, 55), ("B9.24", 885, 910, 28), ("B9.25", 920, 964, 32),
+        ("B9.34", 1062, 630, 30), ("B9.33", 1155, 580, 30), ("B9.32", 1218, 610, 30), ("B9.14", 1332, 600, 60),
+        ("B9.3", 1183, 680, 28), ("B9.4", 1136, 725, 28), ("B9.2", 1228, 725, 28), ("B9.1", 1183, 772, 28),
+        ("B9.35", 1220, 858, 30), ("B9.36", 1097, 937, 55), ("B9.37", 957, 910, 28), ("B9.38", 920, 1018, 32),
+    };
+
+    /// <summary>The control drawn as selected (Buttons page), or null.</summary>
+    public string? SelectedControl { get => _selected; set { _selected = value; Invalidate(); } }
+    private string? _selected;
+    /// <summary>Raised when a button or its callout is clicked (Buttons page). Off unless Clickable.</summary>
+    public event Action<string>? ControlClicked;
+    public bool Clickable { get; set; }
+    private float _s = 1, _ox, _oy;
+    private readonly List<(RectangleF box, string key)> _boxes = new();
+
+    public static string CalloutOf(string control) => control switch
+    {
+        "B9.1" or "B9.2" or "B9.3" or "B9.4" => "abxy",
+        "B9.5" or "B9.6" or "B9.7" or "B9.8" => "dpad",
+        _ when control.StartsWith("H1.39.0.") => "dpad",
+        _ => control
+    };
+
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        if (Clickable) Cursor = HitTest(e.Location) != null ? Cursors.Hand : Cursors.Default;
+        base.OnMouseMove(e);
+    }
+
+    protected override void OnMouseClick(MouseEventArgs e)
+    {
+        if (Clickable && HitTest(e.Location) is { } id) ControlClicked?.Invoke(id);
+        base.OnMouseClick(e);
+    }
+
+    private string? HitTest(Point p)
+    {
+        float x = (p.X - _ox) / _s, y = (p.Y - _oy) / _s;
+        foreach (var h in Hotspots)
+        {
+            float dx = x - (h.x + OX), dy = y - h.y;
+            if (dx * dx + dy * dy <= (h.r + 6) * (h.r + 6)) return h.id;
+        }
+        foreach (var (box, key) in _boxes)
+            if (box.Contains(x, y)) return key switch { "abxy" => "B9.1", "dpad" => "H1.39.0.U", _ => key };
+        return null;
+    }
+
     /// <summary>Returns the lines of text for a callout key ("B9.n", "dpad" or "abxy").</summary>
     public Func<string, string[]> Describe { get; set; } = _ => Array.Empty<string>();
 
@@ -65,10 +118,17 @@ public sealed class WheelDiagram : Control
         g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
         g.PixelOffsetMode = PixelOffsetMode.HighQuality;
         float s = Math.Min(Width / DW, Height / DH);
-        g.TranslateTransform((Width - DW * s) / 2, (Height - DH * s) / 2);
+        _s = s; _ox = (Width - DW * s) / 2; _oy = (Height - DH * s) / 2;
+        g.TranslateTransform(_ox, _oy);
         g.ScaleTransform(s, s);
         DrawWheel(g);
         DrawCallouts(g);
+        if (_selected != null)
+        {
+            using var ring = new Pen(Theme.Accent, 7);
+            foreach (var h in Hotspots)
+                if (h.id == _selected) g.DrawEllipse(ring, h.x + OX - h.r - 8, h.y - h.r - 8, 2 * (h.r + 8), 2 * (h.r + 8));
+        }
     }
 
     // ---------- the wheel ----------
@@ -238,7 +298,7 @@ public sealed class WheelDiagram : Control
         using var linePen = new Pen(Color.FromArgb(150, 165, 190), 4);
         using var dotFill = new SolidBrush(Theme.Accent);
         using var dotRing = new Pen(Color.White, 3);
-        using var boxFill = new SolidBrush(Color.FromArgb(34, 37, 44));
+        using var boxFill = new SolidBrush(Theme.Surface2);
         using var nameFont = new Font("Segoe UI", 36, FontStyle.Bold, GraphicsUnit.Pixel);
         using var textFont = new Font("Segoe UI", 30, FontStyle.Regular, GraphicsUnit.Pixel);
         using var nameBrush = new SolidBrush(Theme.Accent);
@@ -246,6 +306,8 @@ public sealed class WheelDiagram : Control
         var fmt = new StringFormat(StringFormatFlags.NoWrap) { Trimming = StringTrimming.EllipsisCharacter, LineAlignment = StringAlignment.Center };
 
         const float boxW = 690, left0 = 20, right0 = DW - 20 - boxW;
+        _boxes.Clear();
+        string? selKey = _selected != null ? CalloutOf(_selected) : null;
         foreach (var c in Callouts)
         {
             var lines = Describe(c.Key);
@@ -260,7 +322,12 @@ public sealed class WheelDiagram : Control
             float bend = edge + (btn.X - edge) * 0.38f;
             g.DrawLines(linePen, new[] { new PointF(edge, c.Y), new PointF(bend, c.Y), btn });
 
-            using (var bp = Rounded(box, 18)) g.FillPath(boxFill, bp);
+            _boxes.Add((box, c.Key));
+            using (var bp = Rounded(box, 18))
+            {
+                g.FillPath(boxFill, bp);
+                if (c.Key == selKey) { using var sel = new Pen(Theme.Accent, 5); g.DrawPath(sel, bp); }
+            }
             using (var accent = new SolidBrush(Theme.Accent))
                 g.FillRectangle(accent, c.Right ? new RectangleF(box.Left, box.Top + 16, 6, h - 32) : new RectangleF(box.Right - 6, box.Top + 16, 6, h - 32));
             g.DrawString(c.Name, nameFont, nameBrush, new RectangleF(box.X + 24, box.Y + 12, boxW - 48, 46), fmt);

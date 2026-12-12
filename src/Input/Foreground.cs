@@ -60,6 +60,18 @@ public static class Foreground
         return (_cachedExe, _cachedClass);
     }
 
+    /// <summary>Exe of the foreground window, without the cache (safe from any thread).</summary>
+    public static string ForegroundExe()
+    {
+        Native.GetWindowThreadProcessId(Native.GetForegroundWindow(), out uint pid);
+        return pid != 0 ? ExeOf(pid) : "";
+    }
+
+    public static bool IsStartOrSearch(string exe) =>
+        exe.Equals("StartMenuExperienceHost.exe", StringComparison.OrdinalIgnoreCase) ||
+        exe.Equals("SearchHost.exe", StringComparison.OrdinalIgnoreCase) ||
+        exe.Equals("SearchApp.exe", StringComparison.OrdinalIgnoreCase);
+
     /// <summary>Start menu, Windows search, Alt+Tab / Task view, notification and quick-settings flyouts, classic menus.</summary>
     public static bool IsMenuLike()
     {
@@ -84,12 +96,12 @@ public static class Foreground
 /// </summary>
 public sealed class FocusWatcher : IDisposable
 {
-    private readonly Action<bool> _onTextFocus; // true = a text box got focus, false = something else did
+    private readonly Action<bool, string> _onTextFocus; // (a text box got focus?, exe of the focused app)
     private Thread? _thread;
     private System.Windows.Automation.AutomationFocusChangedEventHandler? _handler;
     private readonly int _ownPid = Environment.ProcessId;
 
-    public FocusWatcher(Action<bool> onTextFocus) { _onTextFocus = onTextFocus; }
+    public FocusWatcher(Action<bool, string> onTextFocus) { _onTextFocus = onTextFocus; }
 
     public void Start()
     {
@@ -114,7 +126,7 @@ public sealed class FocusWatcher : IDisposable
             var cur = el.Current;
             if (cur.ProcessId == _ownPid) return; // our own windows (keyboard, settings) don't count
             bool text = IsEditableText(el, cur);
-            _onTextFocus(text);
+            _onTextFocus(text, text ? Foreground.ExeOf((uint)cur.ProcessId) : "");
         }
         catch { /* element vanished while we looked at it */ }
     }
@@ -154,12 +166,12 @@ public sealed class FocusWatcher : IDisposable
     /// Re-checks focus shortly after a click or a console-mode select. Clicking a text box that already had
     /// focus fires no focus event, so without this the keyboard wouldn't open.
     /// </summary>
-    public void CheckSoon()
+    public void CheckSoon(Action onText)
     {
         ThreadPool.QueueUserWorkItem(_ =>
         {
             Thread.Sleep(220);
-            if (FocusedIsText()) _onTextFocus(true);
+            if (FocusedIsText()) onText();
         });
     }
 

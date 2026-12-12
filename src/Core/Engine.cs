@@ -36,6 +36,8 @@ public sealed class Engine : IDisposable
     public Navigator? Nav;
     /// <summary>Raised on the UI thread after a left click from the wheel (used to re-check text focus).</summary>
     public event Action? Clicked;
+    /// <summary>Raised on the UI thread after the console-mode paddles switched to another app.</summary>
+    public event Action<string>? AppSwitched;
     private bool _menuOn;
     public event Action<int, int>? OskNavigate;
     public event Action? OskPress;
@@ -50,6 +52,7 @@ public sealed class Engine : IDisposable
     private bool _altTabActive;
     private long _altTabLast;
     private readonly Stopwatch _clock = Stopwatch.StartNew();
+    private long _lastActiveMs;
     private long _lastAutoCheck;
     private bool _wasPaused;
     private long _toggleSince = -1;
@@ -88,11 +91,19 @@ public sealed class Engine : IDisposable
         IntPtr timer = Native.CreateWaitableTimerExW(IntPtr.Zero, null, 0x2 /*HIGH_RESOLUTION*/, 0x1F0003 /*TIMER_ALL_ACCESS*/);
         var devices = new Dictionary<string, DeviceState>();
         long last = _clock.ElapsedTicks;
+        long seen = -1;
         try
         {
             while (_running)
             {
-                if (timer != IntPtr.Zero)
+                // Idle: nothing pressed, nothing moving, no new reports for a second. Sleep until the wheel
+                // sends something (or 100 ms pass for the housekeeping checks) instead of ticking 250 times a second.
+                bool idle = _clock.ElapsedMilliseconds - _lastActiveMs > 1000 && !_altTabActive && _heldKeys.Count == 0;
+                if (idle)
+                {
+                    _hid.InputArrived.WaitOne(100);
+                }
+                else if (timer != IntPtr.Zero)
                 {
                     long due = -40_000; // 4 ms, relative, in 100 ns units
                     if (Native.SetWaitableTimer(timer, ref due, 0, IntPtr.Zero, IntPtr.Zero, false)) Native.WaitForSingleObject(timer, 50);
@@ -104,7 +115,16 @@ public sealed class Engine : IDisposable
                 last = now;
                 try
                 {
-                    _hid.SnapshotInto(devices);
+                    long v = _hid.Version;
+                    if (v != seen)
+                    {
+                        seen = v;
+                        _hid.SnapshotInto(devices); // copy only when a report actually changed something
+                        _lastActiveMs = _clock.ElapsedMilliseconds;
+                    }
+                    else
+                        foreach (var d in devices.Values)
+                            if (d.Pressed.Count > 0) { _lastActiveMs = _clock.ElapsedMilliseconds; break; } // held D-pad keeps moving
                     Tick(devices, dt);
                 }
                 catch (Exception ex) { Debug.WriteLine(ex); }
@@ -347,6 +367,7 @@ public sealed class Engine : IDisposable
         scroll += (su * su - sd * sd) * s.ScrollSpeed * 360 * dt;
 
         // ----- apply pointer -----
+        if (mx != 0 || my != 0 || scroll != 0) _lastActiveMs = _clock.ElapsedMilliseconds;
         _remX += mx; _remY += my;
         int ix = (int)Math.Truncate(_remX), iy = (int)Math.Truncate(_remY);
         _remX -= ix; _remY -= iy;
@@ -469,8 +490,17 @@ public sealed class Engine : IDisposable
         switch (b.Action)
         {
             case "NavSelect":
-                if (Nav is { Active: true }) Nav.Select(); else KeySender.Tap(new ushort[] { 0x0D });
+                if (Nav != null) Nav.Select(); else KeySender.Tap(new ushort[] { 0x0D });
                 return true;
+            case "ConPrevApp":
+            case "ConNextApp":
+            {
+                Nav?.Hide();
+                string? title = AppSwitcher.Step(b.Action == "ConNextApp" ? 1 : -1);
+                if (title != null) Post(() => AppSwitched?.Invoke(title));
+                Nav?.Invalidate();
+                return true;
+            }
             case "ModeToggle":
                 Post(() => ModeChanged?.Invoke());
                 return true;

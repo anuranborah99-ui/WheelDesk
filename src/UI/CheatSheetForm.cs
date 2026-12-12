@@ -55,11 +55,11 @@ public sealed class CheatSheetForm : Form
                    "If a button does the wrong thing on your wheel, open Settings and click Learn on that row."
         };
         var buttons = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Top, FlowDirection = FlowDirection.LeftToRight };
-        var ok = new Button { Text = "Got it", Width = 120, Tag = "primary" };
+        var ok = new PillButton { Text = "Got it", Width = 120, Tag = "primary" };
         ok.Click += (_, _) => Close();
-        var settings = new Button { Text = "Settings…", Width = 130 };
+        var settings = new PillButton { Text = "Settings…", Width = 130 };
         settings.Click += (_, _) => { Close(); openSettings(); };
-        var tune = new Button { Text = "Tune in the testpad…", Width = 190 };
+        var tune = new PillButton { Text = "Tune in the testpad…", Width = 190 };
         tune.Click += (_, _) => { Close(); openTestpad(); };
         buttons.Controls.Add(ok); buttons.Controls.Add(tune); buttons.Controls.Add(settings);
 
@@ -67,8 +67,10 @@ public sealed class CheatSheetForm : Form
         var title = new Label { Text = "Your controls", AutoSize = true, Font = Theme.Title, ForeColor = Theme.Text, Margin = new Padding(0, 8, 0, 10) };
         var wheel = new WheelDiagram { Margin = new Padding(0, 0, 0, 8), Describe = key => Describe(key, s) };
         var wa = Screen.FromPoint(Cursor.Position).WorkingArea;
-        int ww = Math.Min(Theme.Scale(this, 1180), (int)(wa.Width * 0.92));
-        ww = Math.Min(ww, (int)((wa.Height * 0.62) * WheelDiagram.DW / WheelDiagram.DH));
+        // sizes here are in 96-DPI units; the form scales them to the monitor
+        float k = Theme.FactorAt(Cursor.Position);
+        int ww = Math.Min(1180, (int)(wa.Width * 0.92 / k));
+        ww = Math.Min(ww, (int)((wa.Height * 0.62 / k) * WheelDiagram.DW / WheelDiagram.DH));
         wheel.FitWidth(ww);
         stack.Controls.Add(title); stack.Controls.Add(wheel); stack.Controls.Add(table); stack.Controls.Add(hint); stack.Controls.Add(buttons);
         Controls.Add(stack);

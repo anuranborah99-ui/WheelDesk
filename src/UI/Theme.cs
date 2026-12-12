@@ -9,17 +9,24 @@ namespace WheelDesk;
 /// <summary>Dark, flat Windows 11 style for every WheelDesk window.</summary>
 public static class Theme
 {
-    public static readonly Color Bg = Color.FromArgb(24, 24, 28);
-    public static readonly Color Surface = Color.FromArgb(34, 34, 40);
-    public static readonly Color Surface2 = Color.FromArgb(44, 44, 52);
-    public static readonly Color Hover = Color.FromArgb(56, 56, 66);
-    public static readonly Color Border = Color.FromArgb(58, 58, 68);
-    public static readonly Color Text = Color.FromArgb(236, 236, 240);
-    public static readonly Color Muted = Color.FromArgb(150, 150, 162);
-    public static readonly Color Accent = Color.FromArgb(10, 132, 255);
-    public static readonly Color AccentHover = Color.FromArgb(52, 156, 255);
-    public static readonly Color Warn = Color.FromArgb(255, 99, 82);
-    public static readonly Color Good = Color.FromArgb(48, 209, 88);
+    // Material You (Material 3) dark scheme from a blue seed colour
+    public static readonly Color Bg = Color.FromArgb(17, 19, 24);          // surface
+    public static readonly Color Surface = Color.FromArgb(29, 32, 36);     // surface container
+    public static readonly Color Surface2 = Color.FromArgb(40, 42, 47);    // surface container high
+    public static readonly Color Surface3 = Color.FromArgb(51, 53, 58);    // surface container highest
+    public static readonly Color Hover = Color.FromArgb(55, 58, 66);
+    public static readonly Color Border = Color.FromArgb(68, 71, 79);      // outline variant
+    public static readonly Color Outline = Color.FromArgb(142, 144, 153);
+    public static readonly Color Text = Color.FromArgb(226, 226, 233);     // on surface
+    public static readonly Color Muted = Color.FromArgb(196, 198, 208);    // on surface variant
+    public static readonly Color Faint = Color.FromArgb(150, 153, 163);
+    public static readonly Color Accent = Color.FromArgb(173, 198, 255);   // primary
+    public static readonly Color OnAccent = Color.FromArgb(0, 46, 105);    // on primary
+    public static readonly Color AccentHover = Color.FromArgb(196, 214, 255);
+    public static readonly Color Tonal = Color.FromArgb(62, 71, 89);       // secondary container
+    public static readonly Color OnTonal = Color.FromArgb(218, 226, 249);
+    public static readonly Color Warn = Color.FromArgb(255, 180, 171);     // error
+    public static readonly Color Good = Color.FromArgb(120, 220, 150);
 
     public static Font Body => new("Segoe UI Variable Text", 10f);
     public static Font Small => new("Segoe UI Variable Text", 9f);
@@ -113,10 +120,10 @@ public static class Theme
                 b.FlatStyle = FlatStyle.Flat;
                 b.FlatAppearance.BorderSize = 0;
                 bool primary = b.Tag as string == "primary";
-                b.BackColor = primary ? Accent : Surface2;
+                b.BackColor = primary ? Accent : Tonal;
                 b.FlatAppearance.MouseOverBackColor = primary ? AccentHover : Hover;
                 b.FlatAppearance.MouseDownBackColor = primary ? Accent : Border;
-                b.ForeColor = Text;
+                b.ForeColor = primary ? OnAccent : OnTonal;
                 b.Cursor = Cursors.Hand;
                 b.Height = Math.Max(b.Height, 34); // 96-DPI units, scaled with the form
                 break;
@@ -167,7 +174,7 @@ public static class Theme
         g.ColumnHeadersHeight = Scale(g, 34);
         g.DefaultCellStyle.BackColor = Surface;
         g.DefaultCellStyle.ForeColor = Text;
-        g.DefaultCellStyle.SelectionBackColor = Color.FromArgb(30, 64, 110);
+        g.DefaultCellStyle.SelectionBackColor = Tonal;
         g.DefaultCellStyle.SelectionForeColor = Text;
         g.DefaultCellStyle.Padding = new Padding(6, 0, 6, 0);
         g.AlternatingRowsDefaultCellStyle.BackColor = Color.FromArgb(30, 30, 36);

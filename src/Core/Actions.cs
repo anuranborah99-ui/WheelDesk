@@ -39,6 +39,8 @@ public static class Actions
         new("NavBack", "Console mode: back (Esc)", ActionKind.Button, "Escape"),
         new("ConPrevTab", "Console mode: previous tab (Ctrl+Shift+Tab)", ActionKind.Button, "Ctrl+Shift+Tab"),
         new("ConNextTab", "Console mode: next tab (Ctrl+Tab)", ActionKind.Button, "Ctrl+Tab"),
+        new("ConPrevApp", "Console mode: previous app", ActionKind.Button),
+        new("ConNextApp", "Console mode: next app", ActionKind.Button),
         new("MenuSelect", "In menus (Start, search, Alt+Tab): select", ActionKind.Button, "Enter"),
         new("MenuBack", "In menus: back / close", ActionKind.Button, "Escape"),
         new("AltTab", "Switch app (Alt+Tab, tap again for next)", ActionKind.Button, Hint: "Press the button for SWITCH APP (Alt+Tab)", InQuickSetup: true),
@@ -80,7 +82,7 @@ public static class Actions
     {
         ("Pointer & clicks", new[] { "PointerX", "PointerDown", "PointerUp", "LayerVertical", "LeftClick", "RightClick", "MiddleClick", "DoubleClick", "FindPointer" }),
         ("Scrolling", new[] { "LayerScroll", "ScrollDownAxis", "ScrollUpAxis", "ScrollUpBtn", "ScrollDownBtn" }),
-        ("Navigation: D-pad, menus and console mode", new[] { "ModeToggle", "Up", "Down", "Left", "Right", "Enter", "Escape", "Tab", "NavSelect", "NavBack", "ConPrevTab", "ConNextTab", "MenuSelect", "MenuBack" }),
+        ("Navigation: D-pad, menus and console mode", new[] { "ModeToggle", "Up", "Down", "Left", "Right", "Enter", "Escape", "Tab", "NavSelect", "NavBack", "ConPrevTab", "ConNextTab", "ConPrevApp", "ConNextApp", "MenuSelect", "MenuBack" }),
         ("Keyboard & typing", new[] { "KeyboardToggle", "OskPress", "OskEnter", "OskExit", "OskBackspace", "OskSpace", "Backspace", "VoiceTyping" }),
         ("Windows & apps", new[] { "Start", "AltTab", "AltShiftTab", "TaskView", "ShowDesktop", "QuickSettings", "BrowserBack", "BrowserForward", "CloseWindow" }),
         ("Editing", new[] { "Copy", "Paste" }),

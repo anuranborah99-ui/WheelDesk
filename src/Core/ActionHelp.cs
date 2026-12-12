@@ -1,0 +1,71 @@
+using System.Collections.Generic;
+
+namespace WheelDesk;
+
+/// <summary>One-line explanations shown under each action in Settings.</summary>
+public static class ActionHelp
+{
+    public static string For(string id) => Text.TryGetValue(id, out var t) ? t : "";
+
+    private static readonly Dictionary<string, string> Text = new()
+    {
+        ["PointerX"] = "Turning the wheel moves the pointer left and right, like turning a knob.",
+        ["PointerDown"] = "The harder you press, the faster the pointer moves down.",
+        ["PointerUp"] = "The harder you press, the faster the pointer moves up.",
+        ["ScrollDownAxis"] = "Press this pedal to scroll down. Pressing further scrolls faster.",
+        ["ScrollUpAxis"] = "Press this pedal to scroll up. Pressing further scrolls faster.",
+        ["LayerVertical"] = "While you hold it, turning the wheel moves the pointer up and down instead of sideways.",
+        ["LayerScroll"] = "While you hold it, turning the wheel scrolls the page.",
+        ["LeftClick"] = "A normal click. Hold the button to drag things or select text.",
+        ["RightClick"] = "Opens the right-click menu for whatever is under the pointer.",
+        ["MiddleClick"] = "Opens links in a new tab and closes tabs in browsers.",
+        ["DoubleClick"] = "Two quick clicks: opens files and folders.",
+        ["ScrollUpBtn"] = "Scrolls up a little. Hold to keep scrolling.",
+        ["ScrollDownBtn"] = "Scrolls down a little. Hold to keep scrolling.",
+        ["KeyboardToggle"] = "Opens or closes the on-screen keyboard yourself, anywhere.",
+        ["OskPress"] = "While the keyboard is open: types the highlighted key.",
+        ["OskEnter"] = "While the keyboard is open: presses Enter and closes the keyboard.",
+        ["OskExit"] = "While the keyboard is open: leaves the text box and closes the keyboard.",
+        ["OskBackspace"] = "While the keyboard is open: deletes the character before the cursor.",
+        ["OskSpace"] = "While the keyboard is open: types a space.",
+        ["ModeToggle"] = "Switches between Mouse mode (a pointer) and Console mode (jump between items).",
+        ["NavSelect"] = "Console mode: clicks the highlighted item. On a text box it opens the keyboard.",
+        ["NavBack"] = "Console mode: goes back, like Esc.",
+        ["ConPrevTab"] = "Console mode: goes to the previous browser or app tab.",
+        ["ConNextTab"] = "Console mode: goes to the next browser or app tab.",
+        ["ConPrevApp"] = "Console mode: jumps straight to the previous open app, no switcher on screen.",
+        ["ConNextApp"] = "Console mode: jumps straight to the next open app, no switcher on screen.",
+        ["MenuSelect"] = "In Start, search, Alt+Tab and menus: picks the highlighted item.",
+        ["MenuBack"] = "In Start, search, Alt+Tab and menus: closes or goes back.",
+        ["AltTab"] = "Shows the app switcher. Tap again or use the D-pad to choose, A to open.",
+        ["AltShiftTab"] = "Like Alt+Tab, but moves backwards through your apps.",
+        ["Up"] = "Arrow up. Hold to repeat.",
+        ["Down"] = "Arrow down. Hold to repeat.",
+        ["Left"] = "Arrow left. Hold to repeat.",
+        ["Right"] = "Arrow right. Hold to repeat.",
+        ["Enter"] = "Presses Enter: confirms, sends, opens.",
+        ["Escape"] = "Presses Esc: cancels, closes menus and dialogs.",
+        ["Backspace"] = "Deletes the character before the cursor.",
+        ["Tab"] = "Moves to the next field or button.",
+        ["Start"] = "Opens the Start menu.",
+        ["TaskView"] = "Shows all your open windows and desktops.",
+        ["ShowDesktop"] = "Minimises everything to show the desktop. Press again to bring it all back.",
+        ["BrowserBack"] = "Goes back a page in browsers and File Explorer.",
+        ["BrowserForward"] = "Goes forward a page in browsers and File Explorer.",
+        ["CloseWindow"] = "Closes the app in front (Alt+F4).",
+        ["VolumeUp"] = "Turns the volume up. Hold to keep going.",
+        ["VolumeDown"] = "Turns the volume down. Hold to keep going.",
+        ["PlayPause"] = "Plays or pauses music and videos.",
+        ["Copy"] = "Copies the selected text or files.",
+        ["Paste"] = "Pastes what you copied.",
+        ["VoiceTyping"] = "Starts Windows voice typing: talk instead of typing.",
+        ["QuickSettings"] = "Opens quick settings: volume, Wi-Fi, Bluetooth.",
+        ["Testpad"] = "Opens the tuning testpad to adjust speeds.",
+        ["FindPointer"] = "Moves the pointer to the centre of the screen and flashes it.",
+        ["Custom1"] = "Sends any shortcut you type, for example Ctrl+Z.",
+        ["Custom2"] = "Sends any shortcut you type, for example Ctrl+Shift+T.",
+        ["Custom3"] = "Sends any shortcut you type, for example Ctrl+W.",
+        ["Custom4"] = "Sends any shortcut you type, for example Ctrl+T.",
+        ["MappingToggle"] = "Hold for 1.5 seconds to pause or resume WheelDesk, for example before a game.",
+    };
+}

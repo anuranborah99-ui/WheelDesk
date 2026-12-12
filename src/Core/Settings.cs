@@ -41,7 +41,7 @@ public sealed class Binding
 public sealed class Settings
 {
     /// <summary>Bumped when the default layout changes incompatibly; older files are replaced by the defaults.</summary>
-    public const int CurrentVersion = 6;
+    public const int CurrentVersion = 7;
     public int Version { get; set; } = CurrentVersion;
     public List<Binding> Bindings { get; set; } = new();
     public bool FirstRunDone { get; set; }
@@ -112,6 +112,8 @@ public sealed class Settings
     public double ScrollSpeed { get; set; } = 5.0;
     /// <summary>Open the on-screen keyboard when a text box gets focus, close it when focus leaves.</summary>
     public bool AutoKeyboard { get; set; } = true;
+    /// <summary>Also open the keyboard by itself in the Start menu and Windows search (off: press HOME there).</summary>
+    public bool KeyboardInStartSearch { get; set; } = false;
     /// <summary>D-pad moves the on-screen keyboard highlight while it is open.</summary>
     public bool OskControllerNav { get; set; } = true;
     /// <summary>In Start, search, Alt+Tab and menus the D-pad sends arrows and A/B select / go back.</summary>
@@ -140,6 +142,17 @@ public sealed class Settings
                             if (b.Input.Control == "B9.3") b.Input.Control = "B9.4";
                             else if (b.Input.Control == "B9.4") b.Input.Control = "B9.3";
                         }
+                    s.Version = CurrentVersion;
+                }
+                if (s != null && s.Version == 6)
+                {
+                    // v7: in console mode the paddles switch apps directly instead of tabs
+                    s.EnsureAllActions();
+                    foreach (var (tab, app) in new[] { ("ConPrevTab", "ConPrevApp"), ("ConNextTab", "ConNextApp") })
+                    {
+                        var t = s.Get(tab);
+                        if (t.Input != null && s.Get(app).Input == null) { s.Get(app).Input = t.Input; t.Input = null; }
+                    }
                     s.Version = CurrentVersion;
                 }
                 if (s != null && s.Version >= CurrentVersion) { s.EnsureAllActions(); return s; }

@@ -51,6 +51,11 @@ public sealed class HidInput : NativeWindow, IDisposable
     }
 
     private readonly Dictionary<IntPtr, Dev> _devs = new();
+    private long _version;
+    /// <summary>Goes up by one for every report, so readers can skip copying when nothing changed.</summary>
+    public long Version => System.Threading.Interlocked.Read(ref _version);
+    /// <summary>Signalled on every report: lets the engine sleep while the wheel is untouched.</summary>
+    public readonly System.Threading.AutoResetEvent InputArrived = new(false);
     private readonly object _lock = new();
     private byte[] _buf = new byte[4096];
 
@@ -128,7 +133,7 @@ public sealed class HidInput : NativeWindow, IDisposable
         }
         else if (m.Msg == Native.WM_INPUT_DEVICE_CHANGE && (int)m.WParam == Native.GIDC_REMOVAL)
         {
-            lock (_lock) _devs.Remove(m.LParam);
+            lock (_lock) { _devs.Remove(m.LParam); _version++; }
         }
         base.WndProc(ref m);
     }
@@ -233,7 +238,9 @@ public sealed class HidInput : NativeWindow, IDisposable
             foreach (var p in pressed) s.Pressed.Add(p);
             foreach (var h in hats) s.Pressed.Add(h);
             foreach (var kv in axes) s.Axes[kv.Key] = kv.Value;
+            _version++;
         }
+        InputArrived.Set();
     }
 
     private static Dev? Describe(IntPtr hDevice)
