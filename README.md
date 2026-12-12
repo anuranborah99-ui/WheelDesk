@@ -1,4 +1,13 @@
-# WheelDesk: use a Moza R3 (or any wheel) as your Windows 11 mouse and keyboard
+<h1 align="center">WheelDesk</h1>
+<p align="center"><b>Use a MOZA R3 (or any racing wheel) as your everyday Windows 11 mouse, keyboard and game-style navigator.</b></p>
+<p align="center">
+  <a href="../../releases/latest"><img alt="Download" src="https://img.shields.io/badge/download-latest%20release-00AAFF?style=for-the-badge"></a>
+  <img alt="Windows 11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6?style=for-the-badge&logo=windows">
+  <img alt=".NET 8" src="https://img.shields.io/badge/.NET-8-512BD4?style=for-the-badge&logo=dotnet">
+  <a href="LICENSE"><img alt="MIT" src="https://img.shields.io/badge/license-MIT-green?style=for-the-badge"></a>
+</p>
+
+<p align="center"><img src="docs/layout.png" alt="Built-in MOZA R3 button layout" width="900"></p>
 
 WheelDesk is a small tray app. It reads your wheel, pedals and buttons in the background
 and turns them into pointer movement, clicks, scrolling, app switching and an on-screen
@@ -11,7 +20,23 @@ It's a single self-contained exe with no installer and no .NET install needed.
 
 > WheelDesk is an independent open-source project and isn't affiliated with or endorsed by MOZA Racing.
 > It works with any wheel or controller that Windows sees as a game controller; the built-in layout
-> is tuned for the MOZA R3.
+> is tuned for the MOZA R3. The pictures on this page are illustrations of the app, not screenshots.
+
+## Features
+
+- **Ready to use.** A built-in layout for the R3 wheel, pedals and every button. No mapping needed.
+- **Two modes.** Mouse mode (wheel + pedals, D-pad, or hybrid pointer) and Console mode (jump between buttons like a game menu). START switches.
+- **Keyboard that opens itself** whenever you click into a text box, and closes when you're done. Type with the D-pad and buttons.
+- **Game-menu controls everywhere.** Start, search, Alt+Tab and right-click menus use the D-pad, A and B.
+- **Handy shortcuts.** X = desktop, Y = Alt+Tab, BOX = Start, copy/paste, back/forward, volume, voice typing.
+- **Tuning testpad** with live meters, per-pedal speed and curve, and a target test that suggests settings.
+- **Scales to any display**, from a small laptop to a 4K TV, and across monitors with different scaling.
+- **Stays out of games.** Pauses itself in full-screen games and listed sim racing titles.
+- **Background input** through Raw Input HID, so it works whatever app is in front and has no 32-button limit.
+
+| Console mode | Keyboard that opens itself |
+|---|---|
+| <img src="docs/console-mode.gif" alt="Console mode: the D-pad moves a highlight between items" width="440"> | <img src="docs/keyboard.gif" alt="On-screen keyboard typing with the D-pad" width="440"> |
 
 ## Setup (about 2 minutes)
 
@@ -59,6 +84,8 @@ It opens on the opposite half of the screen from the pointer, so it never covers
 
 ## Two modes: Mouse and Console (START switches)
 
+<p align="center"><img src="docs/modes.png" alt="Mouse mode and Console mode" width="900"></p>
+
 A big badge on screen shows which mode you're in.
 
 **Mouse mode** drives the pointer in one of three ways (Settings or testpad):
@@ -93,6 +120,34 @@ While the on-screen keyboard is open, A still types and B still deletes.
 Pedals are found automatically: WheelDesk locks onto the pedal axis the first time you press it and
 detects its resting position by itself. To swap gas and brake directions, tick **Swap pedals** in
 Settings or the testpad.
+
+## Settings
+
+<p align="center"><img src="docs/settings.png" alt="Settings window" width="800"></p>
+
+Right-click the tray icon and choose **Settings**. The left side starts with the **Mode**, then the
+Mouse-mode options (pointer layout, click buttons, pedals), the Console-mode options, tuning and behaviour.
+The right side lists every action, grouped into easy categories:
+
+| Category | What's in it |
+|---|---|
+| Pointer & clicks | Pointer movement, left / right / middle / double click, find pointer |
+| Scrolling | Scroll layer, pedal and button scrolling |
+| Navigation | Mode switch, arrows, Enter, Esc, Tab, console select / back / tabs, menu controls |
+| Keyboard & typing | Show / hide keyboard, keyboard keys, backspace, voice typing |
+| Windows & apps | Start, Alt+Tab, task view, desktop, quick settings, back / forward, close window |
+| Editing | Copy, paste |
+| Media & volume | Volume up / down, play / pause |
+| Custom key combos | Four slots for any shortcut you like |
+| WheelDesk | Pause WheelDesk, open the testpad |
+
+Click **Learn** on any row and press a control to change it.
+
+## Display scaling
+
+Every WheelDesk window follows Windows display scaling per monitor (100% to 300%+). Windows shrink to fit
+small screens and scroll when needed. The on-screen keyboard sizes itself to the monitor the pointer is on:
+almost full width on a laptop, a comfortable size on a big monitor or TV, and never more than 45% of the screen height.
 
 ## Pointer layouts
 
@@ -135,6 +190,16 @@ WheelDesk pauses itself in exclusive full-screen games and when one of the liste
 (ACC, iRacing, F1, AC, AMS2, BeamNG, Forza, Dirt, RaceRoom; you can edit the list). You can also
 assign a **Pause / resume WheelDesk** button, or right-click the tray icon and choose **Pause**.
 
+## Troubleshooting
+
+| Problem | Fix |
+|---|---|
+| Nothing happens | Check the R3 is in **PC mode** (hold S1 + S2). Make sure WheelDesk isn't paused (tray icon, or hold MENU). |
+| A button does the wrong thing | Pit House may have renumbered it. **Settings › Learn** on that row. |
+| Console mode only does Tab / Shift+Tab | That app doesn't describe its buttons to Windows. For Firefox use **Fix Firefox**. |
+| Pointer drifts | Raise the dead zone in the testpad, or press gas + brake together to recentre. |
+| Can't control Task Manager | Run WheelDesk as administrator (see Limits). |
+
 ## Limits
 
 - Windows doesn't let normal apps send input to apps running **as administrator** (Task Manager, some
@@ -153,7 +218,7 @@ dotnet publish src/WheelDesk.csproj -c Release -o out
 
 This produces `out/WheelDesk.exe`, a self-contained single file for Windows x64.
 It also builds on Linux and macOS, because the project sets `EnableWindowsTargeting`. GitHub Actions builds every
-push, and attaches the zip to a release when a `v*` tag is pushed (see `.github/workflows/build.yml`).
+push and publishes the zip as release `v<Version>` from the csproj (see `.github/workflows/build.yml`).
 
 Settings are stored in `%APPDATA%\WheelDesk\settings.json`.
 

@@ -51,6 +51,7 @@ public sealed class TestpadForm : Form
 
     public TestpadForm(Engine engine, Func<Settings> settings)
     {
+        Theme.BeginForm(this);
         _engine = engine; _settings = settings;
         Text = "WheelDesk – tuning testpad";
         Icon = TrayApp.MakeIcon();
@@ -139,6 +140,7 @@ public sealed class TestpadForm : Form
 
         _all = new[] { _sens, _accel, _gSpeed, _gCurve, _gDead, _bSpeed, _bCurve, _bDead, _scroll, _dspeed, _dramp, _dstart, _rdelay, _rrate };
         Theme.Apply(this);
+        Theme.EndForm(this);
         _stats.ForeColor = Theme.Muted;
         LoadValues();
         _mode.SelectedIndexChanged += (_, _) => Changed();
@@ -237,9 +239,9 @@ public sealed class TestpadForm : Form
 
     private void NextTarget()
     {
-        _radius = Radii[_trial % Radii.Length];
+        _radius = (int)(Radii[_trial % Radii.Length] * Theme.Factor(_canvas));
         var cur = _canvas.PointToClient(Cursor.Position);
-        int m = 60, guard = 0;
+        int m = (int)(60 * Theme.Factor(_canvas)), guard = 0;
         PointF t;
         do
         {
@@ -426,7 +428,9 @@ public sealed class TestpadForm : Form
         var g = e.Graphics;
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.Clear(Theme.Bg);
-        int x0 = 96, w = _meters.Width - x0 - 4, y = 4;
+        float k = Theme.Factor(_meters);
+        int x0 = (int)(96 * k), w = _meters.Width - x0 - 4, y = (int)(4 * k);
+        int barH = (int)(12 * k), step = (int)(26 * k);
         using var bg = new SolidBrush(Theme.Surface2);
         using var acc = new SolidBrush(Theme.Accent);
         using var red = new SolidBrush(Theme.Warn);
@@ -437,15 +441,16 @@ public sealed class TestpadForm : Form
         void Bar(string label, double v, bool centered, Brush b)
         {
             g.DrawString(label, f, txt, 0, y + 1);
-            g.FillRectangle(bg, x0, y + 4, w, 12);
+            int by = y + (int)(4 * k);
+            g.FillRectangle(bg, x0, by, w, barH);
             if (centered)
             {
                 int c = x0 + w / 2, len = (int)(Math.Clamp(v, -1, 1) * w / 2);
-                g.FillRectangle(b, Math.Min(c, c + len), y + 4, Math.Abs(len), 12);
-                using var cp = new Pen(Theme.Muted); g.DrawLine(cp, c, y + 1, c, y + 19);
+                g.FillRectangle(b, Math.Min(c, c + len), by, Math.Abs(len), barH);
+                using var cp = new Pen(Theme.Muted); g.DrawLine(cp, c, y + 1, c, by + barH + 3);
             }
-            else g.FillRectangle(b, x0, y + 4, (int)(Math.Clamp(v, 0, 1) * w), 12);
-            y += 26;
+            else g.FillRectangle(b, x0, by, (int)(Math.Clamp(v, 0, 1) * w), barH);
+            y += step;
         }
 
         var s = _settings();
@@ -454,7 +459,7 @@ public sealed class TestpadForm : Form
         Bar(s.SwapPedals ? "Brake  ↓" : "Brake  ↑", _engine.LiveBrake, false, red);
         Bar("Scroll", _engine.LiveScroll, true, acc);
         using var st = new SolidBrush(_engine.Paused ? Theme.Warn : Theme.Good);
-        g.FillEllipse(st, 0, y + 6, 10, 10);
-        g.DrawString(_engine.Paused ? "Paused (hold MENU 1.5 s to resume)" : "Active", f, txt, 16, y + 2);
+        g.FillEllipse(st, 0, y + 6 * k, 10 * k, 10 * k);
+        g.DrawString(_engine.Paused ? "Paused (hold MENU 1.5 s to resume)" : "Active", f, txt, 16 * k, y + 2 * k);
     }
 }

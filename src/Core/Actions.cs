@@ -74,5 +74,22 @@ public static class Actions
     };
 
     public static readonly Dictionary<string, ActionDef> ById = All.ToDictionary(a => a.Id);
+
+    /// <summary>Groups shown in Settings, in display order.</summary>
+    public static readonly (string name, string[] ids)[] Categories =
+    {
+        ("Pointer & clicks", new[] { "PointerX", "PointerDown", "PointerUp", "LayerVertical", "LeftClick", "RightClick", "MiddleClick", "DoubleClick", "FindPointer" }),
+        ("Scrolling", new[] { "LayerScroll", "ScrollDownAxis", "ScrollUpAxis", "ScrollUpBtn", "ScrollDownBtn" }),
+        ("Navigation: D-pad, menus and console mode", new[] { "ModeToggle", "Up", "Down", "Left", "Right", "Enter", "Escape", "Tab", "NavSelect", "NavBack", "ConPrevTab", "ConNextTab", "MenuSelect", "MenuBack" }),
+        ("Keyboard & typing", new[] { "KeyboardToggle", "OskPress", "OskEnter", "OskExit", "OskBackspace", "OskSpace", "Backspace", "VoiceTyping" }),
+        ("Windows & apps", new[] { "Start", "AltTab", "AltShiftTab", "TaskView", "ShowDesktop", "QuickSettings", "BrowserBack", "BrowserForward", "CloseWindow" }),
+        ("Editing", new[] { "Copy", "Paste" }),
+        ("Media & volume", new[] { "VolumeUp", "VolumeDown", "PlayPause" }),
+        ("Custom key combos", new[] { "Custom1", "Custom2", "Custom3", "Custom4" }),
+        ("WheelDesk", new[] { "MappingToggle", "Testpad" }),
+    };
+
+    public static string CategoryOf(string id) =>
+        Categories.FirstOrDefault(c => c.ids.Contains(id)).name ?? "Other";
     public static bool IsCustom(string id) => id.StartsWith("Custom");
 }

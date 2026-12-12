@@ -34,6 +34,7 @@ public sealed class SettingsForm : Form
 
     public SettingsForm(HidInput hid, Engine engine, Settings s, Action<Settings> replaceSettings, Action openTestpad)
     {
+        Theme.BeginForm(this);
         _hid = hid; _engine = engine; _s = s; _replaceSettings = replaceSettings; _openTestpad = openTestpad;
         Text = "WheelDesk settings";
         Size = new Size(1180, 820);
@@ -73,7 +74,7 @@ public sealed class SettingsForm : Form
         _grid.CellEndEdit += (_, e) =>
         {
             if (e.ColumnIndex != 2) return;
-            var b = _s.Bindings[e.RowIndex];
+            if (BindingAt(e.RowIndex) is not { } b) return;
             if (Actions.IsCustom(b.Action)) { b.Keys = Convert.ToString(_grid.Rows[e.RowIndex].Cells[2].Value) ?? ""; Save(); }
         };
 
@@ -108,6 +109,7 @@ public sealed class SettingsForm : Form
 
         FillGrid();
         Theme.Apply(this);
+        Theme.EndForm(this);
         top.BackColor = Color.FromArgb(22, 44, 72);
         Activated += (_, _) => LoadOptions();
         _timer.Tick += (_, _) => OnTimer();
@@ -127,16 +129,29 @@ public sealed class SettingsForm : Form
         Label L(string t, bool bold = false) => bold ? Theme.Heading(t) :
             new() { Text = t, AutoSize = true, MaximumSize = new Size(340, 0), ForeColor = Theme.Muted, Font = Theme.Small, Margin = new Padding(0, 4, 0, 4) };
 
+        // 1. mode first: everything below depends on it
+        p.Controls.Add(L("Mode  ·  START switches", true));
+        _modeBox.DropDownStyle = ComboBoxStyle.DropDownList; _modeBox.Width = 330;
+        _modeBox.Items.AddRange(new object[] { "Mouse mode: drive the pointer", "Console mode: D-pad jumps between elements" });
+        p.Controls.Add(_modeBox);
+
+        // 2. mouse mode
         p.Controls.Add(L("Mouse mode: what moves the pointer", true));
         _layout.DropDownStyle = ComboBoxStyle.DropDownList; _layout.Width = 330;
         foreach (var l in Settings.PointerLayouts) _layout.Items.Add(l.label);
         p.Controls.Add(_layout);
-        p.Controls.Add(L("In the D-pad and hybrid layouts the D-pad moves the pointer instead of sending arrow keys (it still drives the on-screen keyboard)."));
-        p.Controls.Add(L("Mode (START switches)", true));
-        _modeBox.DropDownStyle = ComboBoxStyle.DropDownList; _modeBox.Width = 330;
-        _modeBox.Items.AddRange(new object[] { "Mouse mode: drive the pointer", "Console mode: D-pad jumps between elements" });
-        p.Controls.Add(_modeBox);
-        p.Controls.Add(L("Console mode: the D-pad highlights the next button, link, tab or field, A selects, B goes back, the wheel and pedals scroll, the paddles switch tabs."));
+        p.Controls.Add(L("In the D-pad and hybrid layouts the D-pad moves the pointer instead of sending arrow keys."));
+        p.Controls.Add(L("Mouse mode: which buttons click", true));
+        _clicks.DropDownStyle = ComboBoxStyle.DropDownList; _clicks.Width = 330;
+        foreach (var l in Settings.ClickLayouts) _clicks.Items.Add(l.label);
+        p.Controls.Add(_clicks);
+        _swap.Text = "Swap pedals (gas = pointer up, brake = pointer down)"; _swap.AutoSize = true;
+        _both.Text = "Press both pedals = centre pointer + flash"; _both.AutoSize = true;
+        p.Controls.Add(_swap); p.Controls.Add(_both);
+
+        // 3. console mode
+        p.Controls.Add(L("Console mode", true));
+        p.Controls.Add(L("The D-pad highlights the next button, link, tab or field, A selects, B goes back, the wheel and pedals scroll, the paddles switch tabs."));
         var ff = new Button { Text = "Fix Firefox for console mode", Width = 330 };
         ff.Click += (_, _) =>
         {
@@ -145,18 +160,14 @@ public sealed class SettingsForm : Form
                 $"Turned on accessibility in {n} Firefox profile(s). Close and reopen Firefox for it to take effect.", "WheelDesk");
         };
         p.Controls.Add(ff);
-        p.Controls.Add(L("Which buttons click", true));
-        _clicks.DropDownStyle = ComboBoxStyle.DropDownList; _clicks.Width = 330;
-        foreach (var l in Settings.ClickLayouts) _clicks.Items.Add(l.label);
-        p.Controls.Add(_clicks);
+
+        // 4. tuning
         p.Controls.Add(L("Tuning", true));
         var tune = new Button { Text = "Open tuning testpad…", Width = 330, Height = 36, Tag = "primary" };
         tune.Click += (_, _) => _openTestpad();
         p.Controls.Add(tune);
-        p.Controls.Add(L("Steering speed, acceleration, pedal speed/curve/dead zone and scroll speed are all tuned live in the testpad."));
-        _swap.Text = "Swap pedals (gas = pointer up, brake = pointer down)"; _swap.AutoSize = true;
-        _both.Text = "Press both pedals = centre pointer + flash"; _both.AutoSize = true;
-        p.Controls.Add(_swap); p.Controls.Add(_both);
+        p.Controls.Add(L("Steering, each pedal, D-pad speed, repeat rate and scrolling are tuned live in the testpad."));
+
         p.Controls.Add(L("Behaviour", true));
         _autoKb.Text = "Open the keyboard automatically in text boxes"; _autoKb.AutoSize = true;
         _menu.Text = "Menu mode: D-pad / A / B navigate Start, search, Alt+Tab and menus"; _menu.AutoSize = true;
@@ -224,24 +235,57 @@ public sealed class SettingsForm : Form
     }
 
     // ---------- grid ----------
+    private Binding? BindingAt(int row) =>
+        row >= 0 && row < _grid.Rows.Count && _grid.Rows[row].Tag is string id ? _s.Get(id) : null;
+
+    private int RowOf(string action)
+    {
+        foreach (DataGridViewRow r in _grid.Rows) if (r.Tag as string == action) return r.Index;
+        return -1;
+    }
+
+    /// <summary>Fills the grid grouped by category, with a header row per group.</summary>
     private void FillGrid()
     {
         _grid.Rows.Clear();
-        foreach (var b in _s.Bindings)
+        var headerFont = new Font(Theme.Small, FontStyle.Bold);
+        var seen = new HashSet<string>();
+        foreach (var (name, ids) in Actions.Categories.Append(("Other", Actions.All.Select(a => a.Id).ToArray())))
         {
-            var def = Actions.ById[b.Action];
-            int i = _grid.Rows.Add(def.Label, b.Input?.Describe() ?? "", Actions.IsCustom(b.Action) ? b.Keys : def.DefaultKeys);
-            var row = _grid.Rows[i];
-            row.Cells[2].ReadOnly = !Actions.IsCustom(b.Action);
-            if (!Actions.IsCustom(b.Action)) row.Cells[2].Style.ForeColor = Theme.Muted;
-            if (def.Kind == ActionKind.Axis) row.Cells[0].Style.ForeColor = Color.FromArgb(120, 190, 255);
+            var items = ids.Where(id => Actions.ById.ContainsKey(id) && seen.Add(id)).ToList();
+            if (items.Count == 0) continue;
+
+            int h = _grid.Rows.Add(name.ToUpperInvariant(), "", "");
+            var hr = _grid.Rows[h];
+            hr.ReadOnly = true;
+            hr.Height = Theme.Scale(_grid, 30);
+            foreach (DataGridViewCell c in hr.Cells)
+            {
+                c.Style.BackColor = Theme.Bg; c.Style.SelectionBackColor = Theme.Bg;
+                c.Style.ForeColor = Theme.Accent; c.Style.SelectionForeColor = Theme.Accent;
+                c.Style.Font = headerFont;
+            }
+            // header rows have no buttons
+            hr.Cells[3] = new DataGridViewTextBoxCell(); hr.Cells[4] = new DataGridViewTextBoxCell();
+            hr.Cells[3].Style = hr.Cells[0].Style; hr.Cells[4].Style = hr.Cells[0].Style;
+
+            foreach (var id in items)
+            {
+                var bnd = _s.Get(id);
+                var def = Actions.ById[id];
+                int i = _grid.Rows.Add("    " + def.Label, bnd.Input?.Describe() ?? "", Actions.IsCustom(id) ? bnd.Keys : def.DefaultKeys);
+                var row = _grid.Rows[i];
+                row.Tag = id;
+                row.Cells[2].ReadOnly = !Actions.IsCustom(id);
+                if (!Actions.IsCustom(id)) row.Cells[2].Style.ForeColor = Theme.Muted;
+                if (def.Kind == ActionKind.Axis) row.Cells[0].Style.ForeColor = Color.FromArgb(120, 190, 255);
+            }
         }
     }
 
     private void Grid_CellContentClick(object? sender, DataGridViewCellEventArgs e)
     {
-        if (e.RowIndex < 0) return;
-        var b = _s.Bindings[e.RowIndex];
+        if (BindingAt(e.RowIndex) is not { } b) return;
         if (e.ColumnIndex == 3) { _wizard.Clear(); StartLearn(b.Action); }
         if (e.ColumnIndex == 4) { b.Input = null; Save(); _grid.Rows[e.RowIndex].Cells[1].Value = ""; }
     }
@@ -276,7 +320,7 @@ public sealed class SettingsForm : Form
         string hint = def.Hint.Length > 0 ? def.Hint : $"Press the button for “{def.Label}”";
         _prompt.Text = (_wizard.Count > 0 ? $"[{_wizard.Count} more after this]  " : "") + hint + "…";
         _skip.Visible = _cancelLearn.Visible = true;
-        int row = _s.Bindings.FindIndex(b => b.Action == action);
+        int row = RowOf(action);
         if (row >= 0) { _grid.ClearSelection(); _grid.Rows[row].Selected = true; _grid.FirstDisplayedScrollingRowIndex = Math.Max(0, row - 3); }
     }
 
@@ -290,7 +334,7 @@ public sealed class SettingsForm : Form
         {
             _s.Get(action).Input = result;
             Save();
-            int row = _s.Bindings.FindIndex(b => b.Action == action);
+            int row = RowOf(action);
             if (row >= 0) _grid.Rows[row].Cells[1].Value = result.Describe();
             _prompt.Text = $"✔ {Actions.ById[action].Label} = {result.Describe()}";
         }

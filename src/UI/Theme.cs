@@ -26,6 +26,53 @@ public static class Theme
     public static Font Title => new("Segoe UI Variable Display", 18f, FontStyle.Bold);
     public static Font Section => new("Segoe UI Variable Display", 11f, FontStyle.Bold);
 
+    // ---------- DPI / display-size handling ----------
+    /// <summary>Call first in a form constructor: lay the form out in 96-DPI units, WinForms scales it to the monitor.</summary>
+    public static void BeginForm(Form f)
+    {
+        f.SuspendLayout();
+        f.AutoScaleDimensions = new SizeF(96F, 96F);
+        f.AutoScaleMode = AutoScaleMode.Dpi;
+    }
+
+    /// <summary>Call last: applies the DPI scaling and makes sure the window fits the screen it opens on.</summary>
+    public static void EndForm(Form f)
+    {
+        f.ResumeLayout(false);
+        f.PerformLayout();
+        f.Load += (_, _) => FitToScreen(f);
+    }
+
+    /// <summary>Shrinks a window (and its minimum size) to the working area of its screen and centres it.</summary>
+    public static void FitToScreen(Form f)
+    {
+        var wa = Screen.FromPoint(Cursor.Position).WorkingArea;
+        int maxW = (int)(wa.Width * 0.96), maxH = (int)(wa.Height * 0.94);
+        f.MinimumSize = new Size(Math.Min(f.MinimumSize.Width, maxW), Math.Min(f.MinimumSize.Height, maxH));
+        if (f.AutoSize) f.MaximumSize = new Size(maxW, maxH);
+        else f.Size = new Size(Math.Min(f.Width, maxW), Math.Min(f.Height, maxH));
+        f.Location = new Point(wa.Left + (wa.Width - f.Width) / 2, wa.Top + (wa.Height - f.Height) / 2);
+    }
+
+    /// <summary>Converts a 96-DPI pixel value to the control's current DPI (for custom painting).</summary>
+    public static int Scale(Control c, int px) => (int)Math.Round(px * c.DeviceDpi / 96.0);
+    public static float Factor(Control c) => c.DeviceDpi / 96f;
+
+    /// <summary>DPI scale of the monitor under a point (for overlays sized before they have a window).</summary>
+    public static float FactorAt(Point p)
+    {
+        try
+        {
+            var mon = MonitorFromPoint(p, 2);
+            if (GetDpiForMonitor(mon, 0, out uint dx, out _) == 0) return dx / 96f;
+        }
+        catch { }
+        return 1f;
+    }
+
+    [DllImport("user32.dll")] private static extern IntPtr MonitorFromPoint(Point pt, uint flags);
+    [DllImport("shcore.dll")] private static extern int GetDpiForMonitor(IntPtr hmon, int type, out uint dpiX, out uint dpiY);
+
     [DllImport("dwmapi.dll")] private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
 
     /// <summary>Dark title bar + rounded corners (Windows 11), dark caption colour.</summary>
@@ -71,7 +118,7 @@ public static class Theme
                 b.FlatAppearance.MouseDownBackColor = primary ? Accent : Border;
                 b.ForeColor = Text;
                 b.Cursor = Cursors.Hand;
-                b.Height = Math.Max(b.Height, 34);
+                b.Height = Math.Max(b.Height, 34); // 96-DPI units, scaled with the form
                 break;
             case CheckBox cb:
                 cb.FlatStyle = FlatStyle.Flat;
@@ -117,14 +164,14 @@ public static class Theme
         g.ColumnHeadersDefaultCellStyle.ForeColor = Muted;
         g.ColumnHeadersDefaultCellStyle.SelectionBackColor = Bg;
         g.ColumnHeadersDefaultCellStyle.Font = Small;
-        g.ColumnHeadersHeight = 34;
+        g.ColumnHeadersHeight = Scale(g, 34);
         g.DefaultCellStyle.BackColor = Surface;
         g.DefaultCellStyle.ForeColor = Text;
         g.DefaultCellStyle.SelectionBackColor = Color.FromArgb(30, 64, 110);
         g.DefaultCellStyle.SelectionForeColor = Text;
         g.DefaultCellStyle.Padding = new Padding(6, 0, 6, 0);
         g.AlternatingRowsDefaultCellStyle.BackColor = Color.FromArgb(30, 30, 36);
-        g.RowTemplate.Height = 34;
+        g.RowTemplate.Height = Scale(g, 34);
         foreach (DataGridViewColumn col in g.Columns)
             if (col is DataGridViewButtonColumn bc) bc.FlatStyle = FlatStyle.Flat;
     }
@@ -191,7 +238,14 @@ public sealed class SleekSlider : Control
         }
     }
 
-    private Rectangle Track => new(10, Height - 18, Width - 20, 6);
+    private Rectangle Track
+    {
+        get
+        {
+            float k = DeviceDpi / 96f;
+            return new((int)(10 * k), Height - (int)(18 * k), Width - (int)(20 * k), Math.Max(4, (int)(6 * k)));
+        }
+    }
 
     protected override void OnPaint(PaintEventArgs e)
     {
@@ -200,10 +254,11 @@ public sealed class SleekSlider : Control
         g.Clear(BackColor);
         using var muted = new SolidBrush(Theme.Muted);
         using var txt = new SolidBrush(Theme.Text);
-        g.DrawString(Text, Font, muted, 6, 4);
+        float k = DeviceDpi / 96f;
+        g.DrawString(Text, Font, muted, 6 * k, 4 * k);
         string val = Format(_value);
         var vs = g.MeasureString(val, Font);
-        g.DrawString(val, Font, txt, Width - vs.Width - 6, 4);
+        g.DrawString(val, Font, txt, Width - vs.Width - 6 * k, 4 * k);
 
         var t = Track;
         double frac = _max > _min ? (_value - _min) / (double)(_max - _min) : 0;
@@ -211,7 +266,8 @@ public sealed class SleekSlider : Control
         using (var bg = new SolidBrush(Theme.Surface2)) FillRound(g, bg, t);
         using (var fg = new SolidBrush(Focused ? Theme.AccentHover : Theme.Accent)) FillRound(g, fg, new Rectangle(t.X, t.Y, Math.Max(t.Height, fx - t.X), t.Height));
         using var thumb = new SolidBrush(Color.White);
-        g.FillEllipse(thumb, fx - 8, t.Y + t.Height / 2 - 8, 16, 16);
+        int r = (int)(8 * k);
+        g.FillEllipse(thumb, fx - r, t.Y + t.Height / 2 - r, r * 2, r * 2);
     }
 
     private static void FillRound(Graphics g, Brush b, Rectangle r)
@@ -251,7 +307,7 @@ public sealed class PointerFlash : Form
 {
     private readonly System.Windows.Forms.Timer _t = new() { Interval = 16 };
     private DateTime _start;
-    private const int Size_ = 260;
+    private int Size_ = 260;
     private const double Duration = 1.1;
 
     public PointerFlash()
@@ -282,6 +338,8 @@ public sealed class PointerFlash : Form
 
     public void FlashAt(Point p)
     {
+        Size_ = (int)(260 * Theme.FactorAt(p));
+        Size = new Size(Size_, Size_);
         Location = new Point(p.X - Size_ / 2, p.Y - Size_ / 2);
         _start = DateTime.Now;
         if (!Visible) Show();
@@ -300,7 +358,7 @@ public sealed class PointerFlash : Form
             double k = (t - i * 0.22) / 0.6;
             if (k < 0 || k > 1) continue;
             int r = (int)(14 + k * (Size_ / 2 - 18));
-            using var pen = new Pen(i % 2 == 0 ? Theme.Accent : Color.FromArgb(255, 200, 0), (float)(7 * (1 - k) + 2));
+            using var pen = new Pen(i % 2 == 0 ? Theme.Accent : Color.FromArgb(255, 200, 0), (float)((7 * (1 - k) + 2) * Size_ / 260.0));
             g.DrawEllipse(pen, c - r, c - r, r * 2, r * 2);
         }
         bool on = ((int)(t * 8)) % 2 == 0;
@@ -317,6 +375,7 @@ public sealed class Toast : Form
 {
     private readonly System.Windows.Forms.Timer _t = new() { Interval = 1400 };
     private string _title = "", _sub = "";
+    private float _k = 1;
 
     public Toast()
     {
@@ -343,6 +402,8 @@ public sealed class Toast : Form
     public void Pop(string title, string sub, int ms = 1400)
     {
         _title = title; _sub = sub;
+        _k = Theme.FactorAt(Cursor.Position);
+        Size = new Size((int)(560 * _k), (int)(130 * _k));
         var scr = Screen.FromPoint(Cursor.Position).WorkingArea;
         Location = new Point(scr.Left + (scr.Width - Width) / 2, scr.Top + (int)(scr.Height * 0.18));
         _t.Stop(); _t.Interval = ms; _t.Start();
@@ -362,8 +423,8 @@ public sealed class Toast : Form
         using var sf = new StringFormat { Alignment = StringAlignment.Center };
         using var t1 = new SolidBrush(Theme.Text);
         using var t2 = new SolidBrush(Theme.Muted);
-        g.DrawString(_title, f1, t1, new RectangleF(0, 18, Width, 50), sf);
-        g.DrawString(_sub, f2, t2, new RectangleF(10, 74, Width - 20, 50), sf);
+        g.DrawString(_title, f1, t1, new RectangleF(0, 18 * _k, Width, 50 * _k), sf);
+        g.DrawString(_sub, f2, t2, new RectangleF(10 * _k, 74 * _k, Width - 20 * _k, 50 * _k), sf);
     }
 }
 

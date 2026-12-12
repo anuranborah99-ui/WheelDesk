@@ -31,7 +31,7 @@ public sealed class OskForm : Form
     private Key? _pressedKey;
     private Point _dragStart;
     private bool _dragging;
-    private const int Strip = 18;
+    private int Strip => (int)(18 * DeviceDpi / 96f);
     private static readonly Font StripFont = new("Segoe UI", 8f);
 
     public OskForm()
@@ -96,8 +96,11 @@ public sealed class OskForm : Form
 
     private void Place(Rectangle scr)
     {
-        int w = Math.Min(1200, (int)(scr.Width * 0.62));
-        int h = (int)(w * 0.34) + Strip;
+        // scale with the monitor's DPI; on small or portrait screens use nearly the full width
+        float k = Theme.FactorAt(new Point(scr.Left + scr.Width / 2, scr.Top + scr.Height / 2));
+        double share = scr.Width < 1300 * k ? 0.96 : 0.62;
+        int w = (int)Math.Min(1200 * k, scr.Width * share);
+        int h = Math.Min((int)(w * 0.34) + Strip, (int)(scr.Height * 0.45));
         Size = new Size(w, h);
         Location = new Point(scr.Left + (scr.Width - w) / 2, _top ? scr.Top + 8 : scr.Bottom - h - 8);
         Layout_();

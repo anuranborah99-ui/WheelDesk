@@ -10,6 +10,7 @@ public sealed class CheatSheetForm : Form
 {
     public CheatSheetForm(Settings s, Action openSettings, Action openTestpad)
     {
+        Theme.BeginForm(this);
         Text = "WheelDesk – your controls";
         Icon = TrayApp.MakeIcon();
 
@@ -64,12 +65,13 @@ public sealed class CheatSheetForm : Form
         tune.Click += (_, _) => { Close(); openTestpad(); };
         buttons.Controls.Add(ok); buttons.Controls.Add(tune); buttons.Controls.Add(settings);
 
-        var stack = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, AutoSize = true, Dock = DockStyle.Fill, WrapContents = false };
+        var stack = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, AutoSize = true, Dock = DockStyle.Fill, WrapContents = false, AutoScroll = true };
         var title = new Label { Text = "Your controls", AutoSize = true, Font = Theme.Title, ForeColor = Theme.Text, Margin = new Padding(0, 8, 0, 10) };
         stack.Controls.Add(title); stack.Controls.Add(table); stack.Controls.Add(hint); stack.Controls.Add(buttons);
         Controls.Add(stack);
         AcceptButton = ok;
         Theme.Apply(this);
+        Theme.EndForm(this);
     }
 
     private static string Labels(Binding b, Settings s)
