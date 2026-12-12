@@ -53,6 +53,7 @@ It's a single self-contained exe with no installer and no .NET install needed.
 
 ## The built-in Moza R3 layout
 
+The same wheel picture, showing what each button does with your current settings, is in the app's **cheat sheet** (tray icon › Controls cheat sheet).
 It's designed for hands at 9 and 3 o'clock: fingers on the paddles, thumbs on the buttons, feet on the pedals.
 
 | Control | Mouse mode | Keyboard open | In menus / Alt+Tab | Console mode |
@@ -205,7 +206,7 @@ assign a **Pause / resume WheelDesk** button, or right-click the tray icon and c
 - Windows doesn't let normal apps send input to apps running **as administrator** (Task Manager, some
   installers). To control those, right-click WheelDesk.exe and choose **Run as administrator**.
 - The Windows sign-in / lock screen can't be controlled by any app like this.
-- The built-in layout uses the button numbers published for the R3 wheel. Pit House can renumber buttons; if it
+- The built-in layout uses the button numbers from MOZA's official R3 diagram (1 A, 2 B, 3 Y, 4 X, 5-8 D-pad, 13/14 paddles, 19-25 left side, 32-38 right side). Pit House can renumber buttons; if it
   has, use Learn on the rows that are off.
 
 ## Building from source

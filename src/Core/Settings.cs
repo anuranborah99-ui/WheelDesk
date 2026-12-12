@@ -41,7 +41,7 @@ public sealed class Binding
 public sealed class Settings
 {
     /// <summary>Bumped when the default layout changes incompatibly; older files are replaced by the defaults.</summary>
-    public const int CurrentVersion = 5;
+    public const int CurrentVersion = 6;
     public int Version { get; set; } = CurrentVersion;
     public List<Binding> Bindings { get; set; } = new();
     public bool FirstRunDone { get; set; }
@@ -131,6 +131,17 @@ public sealed class Settings
             if (File.Exists(FilePath))
             {
                 var s = JsonSerializer.Deserialize<Settings>(File.ReadAllText(FilePath), Json);
+                if (s != null && s.Version == 5)
+                {
+                    // v6: MOZA's diagram numbers X = 4 and Y = 3 (v5 had them the other way round)
+                    foreach (var b in s.Bindings)
+                        if (b.Input != null && b.Input.Device == "*")
+                        {
+                            if (b.Input.Control == "B9.3") b.Input.Control = "B9.4";
+                            else if (b.Input.Control == "B9.4") b.Input.Control = "B9.3";
+                        }
+                    s.Version = CurrentVersion;
+                }
                 if (s != null && s.Version >= CurrentVersion) { s.EnsureAllActions(); return s; }
             }
         }

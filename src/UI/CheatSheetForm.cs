@@ -19,7 +19,7 @@ public sealed class CheatSheetForm : Form
         AutoSize = true;
         AutoSizeMode = AutoSizeMode.GrowAndShrink;
         FormBorderStyle = FormBorderStyle.FixedDialog;
-        MaximizeBox = MinimizeBox = false;
+        MaximizeBox = false;
         Padding = new Padding(24, 8, 24, 20);
 
         var table = new TableLayoutPanel { ColumnCount = 2, AutoSize = true, Dock = DockStyle.Top, CellBorderStyle = TableLayoutPanelCellBorderStyle.None };
@@ -35,9 +35,9 @@ public sealed class CheatSheetForm : Form
         }
 
         Row("Mode", (s.IsConsole ? "Console mode" : "Mouse mode: " + (Settings.PointerLayouts.FirstOrDefault(l => l.id == s.PointerLayout).label ?? "")) + "   (START switches)", header: true);
-        Row("Wheel control", "What it does", header: true);
-        // group actions that share one physical control (e.g. A = Enter / type key)
-        var groups = s.Bindings.Where(b => b.Input != null && !string.IsNullOrEmpty(b.Input.Control))
+        // the wheel picture covers every button; the table below only lists the wheel, pedals and other axes
+        Row("Wheel and pedals", "What they do", header: true);
+        var groups = s.Bindings.Where(b => b.Input != null && !string.IsNullOrEmpty(b.Input.Control) && b.Input.Control.StartsWith("A"))
             .GroupBy(b => b.Input!.AutoRest ? "auto:" + b.Action : b.Input!.Device + "|" + b.Input!.Control);
         foreach (var g in groups)
         {
@@ -45,10 +45,8 @@ public sealed class CheatSheetForm : Form
             string name = first.Input!.DeviceName.Length > 0 && first.Input.Device == "*"
                 ? first.Input.DeviceName.Split(" (")[0]
                 : first.Input.Describe();
-            string what = string.Join("  ·  ", g.Select(b => Labels(b, s)));
-            Row(name, what);
+            Row(name, string.Join("  ·  ", g.Select(b => Labels(b, s))));
         }
-
         if (s.BothPedalsCentre && s.PedalsMovePointer) Row("Gas + brake together", "Centre the pointer and flash it (find it fast)");
         var hint = new Label
         {
@@ -67,11 +65,41 @@ public sealed class CheatSheetForm : Form
 
         var stack = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, AutoSize = true, Dock = DockStyle.Fill, WrapContents = false, AutoScroll = true };
         var title = new Label { Text = "Your controls", AutoSize = true, Font = Theme.Title, ForeColor = Theme.Text, Margin = new Padding(0, 8, 0, 10) };
-        stack.Controls.Add(title); stack.Controls.Add(table); stack.Controls.Add(hint); stack.Controls.Add(buttons);
+        var wheel = new WheelDiagram { Margin = new Padding(0, 0, 0, 8), Describe = key => Describe(key, s) };
+        var wa = Screen.FromPoint(Cursor.Position).WorkingArea;
+        int ww = Math.Min(Theme.Scale(this, 1180), (int)(wa.Width * 0.92));
+        ww = Math.Min(ww, (int)((wa.Height * 0.62) * WheelDiagram.DW / WheelDiagram.DH));
+        wheel.FitWidth(ww);
+        stack.Controls.Add(title); stack.Controls.Add(wheel); stack.Controls.Add(table); stack.Controls.Add(hint); stack.Controls.Add(buttons);
         Controls.Add(stack);
         AcceptButton = ok;
         Theme.Apply(this);
         Theme.EndForm(this);
+    }
+
+    /// <summary>Text lines for one callout on the wheel picture.</summary>
+    public static string[] Describe(string key, Settings s)
+    {
+        string For(string control)
+        {
+            var list = s.Bindings.Where(b => b.Input != null && b.Input.Device == "*" &&
+                                             (b.Input.Control == control || (b.Input.Alternatives?.Contains(control) ?? false)))
+                .OrderBy(b => b.Input!.DeviceName.Contains('(') ? 1 : 0)
+                .Select(b => Labels(b, s)).Distinct().ToList();
+            return list.Count == 0 ? "(not used)" : string.Join("  ·  ", list);
+        }
+        if (key == "abxy")
+            return new[] { "A  " + For("B9.1"), "B  " + For("B9.2"), "X  " + For("B9.4"), "Y  " + For("B9.3") };
+        if (key == "dpad")
+        {
+            bool ptr = s.DpadHorizontal || s.DpadVertical;
+            return new[]
+            {
+                s.IsConsole ? "Jump to the next item (console mode)" : ptr ? "Move the pointer (hold = faster)" : "Arrow keys",
+                "Menus, Alt+Tab and keyboard: move the highlight"
+            };
+        }
+        return new[] { For(key) };
     }
 
     private static string Labels(Binding b, Settings s)

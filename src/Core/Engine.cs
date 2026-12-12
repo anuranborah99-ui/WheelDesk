@@ -80,13 +80,23 @@ public sealed class Engine : IDisposable
     private void Loop()
     {
         Native.timeBeginPeriod(1);
+        // Windows 11 ignores timeBeginPeriod for apps with no visible window (like a tray app), which
+        // turns Sleep(4) into ~16 ms and makes the pointer stutter. A high-resolution waitable timer
+        // keeps a steady 250 Hz regardless; fall back to Sleep on older Windows.
+        IntPtr timer = Native.CreateWaitableTimerExW(IntPtr.Zero, null, 0x2 /*HIGH_RESOLUTION*/, 0x1F0003 /*TIMER_ALL_ACCESS*/);
         var devices = new Dictionary<string, DeviceState>();
         long last = _clock.ElapsedTicks;
         try
         {
             while (_running)
             {
-                Thread.Sleep(4);
+                if (timer != IntPtr.Zero)
+                {
+                    long due = -40_000; // 4 ms, relative, in 100 ns units
+                    if (Native.SetWaitableTimer(timer, ref due, 0, IntPtr.Zero, IntPtr.Zero, false)) Native.WaitForSingleObject(timer, 50);
+                    else Thread.Sleep(4);
+                }
+                else Thread.Sleep(4);
                 long now = _clock.ElapsedTicks;
                 double dt = Math.Clamp((now - last) / (double)Stopwatch.Frequency, 0.0005, 0.05);
                 last = now;
@@ -98,7 +108,7 @@ public sealed class Engine : IDisposable
                 catch (Exception ex) { Debug.WriteLine(ex); }
             }
         }
-        finally { Native.timeEndPeriod(1); ReleaseAll(); }
+        finally { if (timer != IntPtr.Zero) Native.CloseHandle(timer); Native.timeEndPeriod(1); ReleaseAll(); }
     }
 
     // ---------- input lookup ----------
@@ -570,7 +580,7 @@ public sealed class Engine : IDisposable
                 Native.GetWindowThreadProcessId(hwnd, out uint pid);
                 if (pid != 0)
                 {
-                    string exe = Process.GetProcessById((int)pid).ProcessName + ".exe";
+                    string exe = Foreground.Info().exe;
                     var list = s.PauseForApps.Split(new[] { ';', ',', '\n' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
                     if (list.Any(a => a.Equals(exe, StringComparison.OrdinalIgnoreCase))) { pause = true; reason = exe; }
                 }

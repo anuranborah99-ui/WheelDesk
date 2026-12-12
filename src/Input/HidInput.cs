@@ -54,17 +54,43 @@ public sealed class HidInput : NativeWindow, IDisposable
     private readonly object _lock = new();
     private byte[] _buf = new byte[4096];
 
+    private const int WM_APP_QUIT = 0x8000 + 0x51;
+    [DllImport("user32.dll")] private static extern bool PostMessage(IntPtr hWnd, int msg, IntPtr w, IntPtr l);
+    private readonly System.Threading.Thread _thread;
+
+    /// <summary>
+    /// Raw Input is received on its own thread with its own message loop. If it ran on the UI thread,
+    /// anything that blocks that thread (a caption-button press on one of our own windows, a modal
+    /// dialog, heavy painting) would stop wheel input: a held paddle would never be released and every
+    /// button would go dead.
+    /// </summary>
     public HidInput()
     {
-        CreateHandle(new CreateParams { Caption = "WheelDeskRawInput" });
-        var rid = new[]
+        Exception? error = null;
+        using var ready = new System.Threading.ManualResetEventSlim();
+        _thread = new System.Threading.Thread(() =>
         {
-            new Native.RAWINPUTDEVICE { usUsagePage = 1, usUsage = 4, dwFlags = Native.RIDEV_INPUTSINK | Native.RIDEV_DEVNOTIFY, hwndTarget = Handle },
-            new Native.RAWINPUTDEVICE { usUsagePage = 1, usUsage = 5, dwFlags = Native.RIDEV_INPUTSINK | Native.RIDEV_DEVNOTIFY, hwndTarget = Handle },
-            new Native.RAWINPUTDEVICE { usUsagePage = 1, usUsage = 8, dwFlags = Native.RIDEV_INPUTSINK | Native.RIDEV_DEVNOTIFY, hwndTarget = Handle },
-        };
-        if (!Native.RegisterRawInputDevices(rid, (uint)rid.Length, (uint)Marshal.SizeOf<Native.RAWINPUTDEVICE>()))
-            throw new InvalidOperationException("RegisterRawInputDevices failed: " + Marshal.GetLastWin32Error());
+            try
+            {
+                CreateHandle(new CreateParams { Caption = "WheelDeskRawInput" });
+                var rid = new[]
+                {
+                    new Native.RAWINPUTDEVICE { usUsagePage = 1, usUsage = 4, dwFlags = Native.RIDEV_INPUTSINK | Native.RIDEV_DEVNOTIFY, hwndTarget = Handle },
+                    new Native.RAWINPUTDEVICE { usUsagePage = 1, usUsage = 5, dwFlags = Native.RIDEV_INPUTSINK | Native.RIDEV_DEVNOTIFY, hwndTarget = Handle },
+                    new Native.RAWINPUTDEVICE { usUsagePage = 1, usUsage = 8, dwFlags = Native.RIDEV_INPUTSINK | Native.RIDEV_DEVNOTIFY, hwndTarget = Handle },
+                };
+                if (!Native.RegisterRawInputDevices(rid, (uint)rid.Length, (uint)Marshal.SizeOf<Native.RAWINPUTDEVICE>()))
+                    throw new InvalidOperationException("RegisterRawInputDevices failed: " + Marshal.GetLastWin32Error());
+            }
+            catch (Exception ex) { error = ex; ready.Set(); return; }
+            ready.Set();
+            Application.Run();   // message loop for this thread only
+        })
+        { IsBackground = true, Name = "WheelDesk raw input", Priority = System.Threading.ThreadPriority.AboveNormal };
+        _thread.SetApartmentState(System.Threading.ApartmentState.STA);
+        _thread.Start();
+        ready.Wait();
+        if (error != null) throw error;
     }
 
     /// <summary>Copy of all device states (thread-safe).</summary>
@@ -90,6 +116,12 @@ public sealed class HidInput : NativeWindow, IDisposable
 
     protected override void WndProc(ref Message m)
     {
+        if (m.Msg == WM_APP_QUIT)
+        {
+            DestroyHandle();
+            Application.ExitThread();
+            return;
+        }
         if (m.Msg == Native.WM_INPUT)
         {
             try { HandleInput(m.LParam); } catch { /* never let a bad report kill the app */ }
@@ -353,5 +385,9 @@ public sealed class HidInput : NativeWindow, IDisposable
         return id;
     }
 
-    public void Dispose() => DestroyHandle();
+    public void Dispose()
+    {
+        if (Handle != IntPtr.Zero) PostMessage(Handle, WM_APP_QUIT, IntPtr.Zero, IntPtr.Zero);
+        _thread.Join(500);
+    }
 }

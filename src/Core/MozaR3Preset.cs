@@ -4,7 +4,7 @@ namespace WheelDesk;
 /// Built-in layout for the MOZA R3 wheel (A/B/X/Y, N, WIP, FL, PL, BOX, P, CAM, R, RADIO, START, S1, S2,
 /// HOME, MENU, D-pad and two paddles) with the pedals plugged into the base.
 /// Button numbers are the ones Windows reports for this wheel (from published R3 presets):
-/// 1 A, 2 B, 3 X, 4 Y, 13 left paddle, 14 right paddle, 19 N, 20 WIP, 21 FL, 22 CAM, 23 RADIO,
+/// 1 A, 2 B, 3 Y, 4 X (MOZA's official R3 button diagram), 13 left paddle, 14 right paddle, 19 N, 20 WIP, 21 FL, 22 CAM, 23 RADIO,
 /// 24 S1, 25 HOME, 32 P, 33 BOX, 34 PL, 35 R, 36 START, 37 S2, 38 MENU. D-pad = hat switch.
 /// Axes: X steering, Z gas, Rz brake, Slider clutch.
 /// </summary>
@@ -39,8 +39,8 @@ public static class MozaR3Preset
         // right thumb
         s.Get("Enter").Input = Btn(1, "A");
         s.Get("Escape").Input = Btn(2, "B");
-        s.Get("ShowDesktop").Input = Btn(3, "X");
-        s.Get("AltTab").Input = Btn(4, "Y");
+        s.Get("ShowDesktop").Input = Btn(4, "X");
+        s.Get("AltTab").Input = Btn(3, "Y");
         s.Get("Start").Input = Btn(33, "BOX");
         s.Get("ModeToggle").Input = Btn(36, "START");
         s.Get("TaskView").Input = Btn(32, "P");
@@ -56,8 +56,8 @@ public static class MozaR3Preset
         // keyboard open: Xbox-style controls
         s.Get("OskEnter").Input = Btn(1, "A (keyboard open)");
         s.Get("OskExit").Input = Btn(2, "B (keyboard open)");
-        s.Get("OskBackspace").Input = Btn(3, "X (keyboard open)");
-        s.Get("OskSpace").Input = Btn(4, "Y (keyboard open)");
+        s.Get("OskBackspace").Input = Btn(4, "X (keyboard open)");
+        s.Get("OskSpace").Input = Btn(3, "Y (keyboard open)");
         s.Get("OskPress").Input = Btn(35, "R (keyboard open)");
         // left thumb
         s.Get("Up").Input = Hat("U", "D-pad up");
