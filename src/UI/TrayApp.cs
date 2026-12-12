@@ -1,0 +1,200 @@
+using System;
+using System.Linq;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Threading;
+using System.Windows.Forms;
+
+namespace WheelDesk;
+
+public sealed class TrayApp : ApplicationContext
+{
+    private readonly HidInput _hid;
+    private readonly Engine _engine;
+    private Settings _settings;
+    private readonly NotifyIcon _tray;
+    private readonly OskForm _osk;
+    private SettingsForm? _settingsForm;
+    private readonly ToolStripMenuItem _pauseItem;
+    private readonly Icon _iconOn, _iconOff;
+    private readonly PointerFlash _flash;
+    private readonly FocusWatcher _focus;
+    private readonly Navigator _nav;
+    private readonly NavHighlight _highlight;
+    private readonly Toast _toast;
+
+    private void ToggleMode()
+    {
+        _settings.NavMode = _settings.IsConsole ? "Mouse" : "Console";
+        try { _settings.Save(); } catch { }
+        if (_settings.IsConsole)
+        {
+            _toast.Pop("Console mode", "D-pad: move  ·  A: select  ·  B: back  ·  wheel: scroll  ·  paddles: tabs  ·  START: mouse mode");
+            _nav.Begin();
+        }
+        else
+        {
+            _nav.Hide();
+            string how = Settings.PointerLayouts.FirstOrDefault(l => l.id == _settings.PointerLayout).label ?? "";
+            _toast.Pop("Mouse mode", how + "  ·  START: console mode");
+        }
+        UpdateTray();
+    }
+    private bool _oskAuto;
+
+    /// <summary>Text box focused: open the keyboard. Focus moved elsewhere: close it again if it opened by itself.</summary>
+    private void OnTextFocus(bool text)
+    {
+        if (!_settings.AutoKeyboard || _engine.Paused) return;
+        if (text)
+        {
+            if (!_osk.Visible) { _osk.PlaceOnScreen(); _osk.Show(); _oskAuto = true; }
+        }
+        else if (_oskAuto && _osk.Visible) { _osk.Hide(); _oskAuto = false; }
+    }
+
+    public TrayApp(bool startHidden)
+    {
+        _settings = Settings.Load();
+        _osk = new OskForm(); // first control: installs the WinForms sync context
+        _hid = new HidInput();
+        _engine = new Engine(_hid, _settings, SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext());
+        _osk.VisibleChanged += (_, _) => _engine.OskVisible = _osk.Visible;
+
+        _iconOn = MakeIcon();
+        _iconOff = MakeIcon(paused: true);
+
+        _pauseItem = new ToolStripMenuItem("Pause", null, (_, _) => { _engine.UserPaused = !_engine.UserPaused; UpdateTray(); });
+        var menu = new ContextMenuStrip { Renderer = Theme.MenuRenderer, ForeColor = Theme.Text, BackColor = Theme.Surface, Font = Theme.Body, ShowImageMargin = false };
+        menu.Items.Add("Controls cheat sheet", null, (_, _) => ShowCheatSheet());
+        menu.Items.Add("Tuning testpad…", null, (_, _) => ShowTestpad());
+        menu.Items.Add("Settings…", null, (_, _) => ShowSettings());
+        menu.Items.Add("Show / hide keyboard", null, (_, _) => ToggleKeyboard());
+        menu.Items.Add("Switch Console / Mouse mode", null, (_, _) => ToggleMode());
+        menu.Items.Add(_pauseItem);
+        menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add("Exit", null, (_, _) => ExitThread());
+
+        _tray = new NotifyIcon { Icon = _iconOn, Visible = true, Text = "WheelDesk", ContextMenuStrip = menu };
+        _tray.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) ShowCheatSheet(); };
+
+        _engine.ToggleKeyboard += ToggleKeyboard;
+        _engine.OpenTestpad += ShowTestpad;
+        _engine.HideKeyboard += () => { _osk.Hide(); _oskAuto = false; };
+        var ui = SynchronizationContext.Current!;
+        _focus = new FocusWatcher(text => ui.Post(_ => OnTextFocus(text), null));
+        _focus.Start();
+        _highlight = new NavHighlight();
+        _nav = new Navigator(ui);
+        _nav.HighlightChanged += r => _highlight.ShowAt(r);
+        _engine.Nav = _nav;
+        _toast = new Toast();
+        _engine.ModeChanged += ToggleMode;
+        _nav.FellBackToTab += exe =>
+        {
+            bool ff = exe.Equals("firefox.exe", StringComparison.OrdinalIgnoreCase);
+            _toast.Pop("Tab navigation", ff ? "Firefox isn't sharing page elements. Settings › Fix Firefox, then restart Firefox."
+                                            : "This app doesn't share its elements, so the D-pad moves with Tab / Shift+Tab.", ff ? 3500 : 2200);
+        };
+        _osk.VisibleChanged += (_, _) => { if (_osk.Visible) _nav.Hide(); };
+        _flash = new PointerFlash();
+        _engine.FlashPointer += p => _flash.FlashAt(p);
+        _engine.OskNavigate += (dx, dy) => _osk.Navigate(dx, dy);
+        _engine.OskPress += () => _osk.PressHighlighted();
+        _engine.PauseStateChanged += UpdateTray;
+        _engine.Start();
+        UpdateTray();
+
+        if (!_settings.FirstRunDone)
+        {
+            _settings.FirstRunDone = true;
+            try { _settings.Save(); } catch { }
+            ShowCheatSheet();
+        }
+        else if (!startHidden) ShowCheatSheet();
+        else _tray.ShowBalloonTip(2500, "WheelDesk is running", "Your wheel now controls the mouse. Right-click the tray icon for options.", ToolTipIcon.Info);
+    }
+
+    private void ToggleKeyboard()
+    {
+        _oskAuto = false;
+        if (_osk.Visible) _osk.Hide();
+        else { _osk.PlaceOnScreen(); _osk.Show(); }
+    }
+
+    private TestpadForm? _testpad;
+    private void ShowTestpad()
+    {
+        if (_testpad is { IsDisposed: false }) { _testpad.Activate(); return; }
+        _testpad = new TestpadForm(_engine, () => _settings);
+        _testpad.Show();
+        _testpad.Activate();
+    }
+
+    private CheatSheetForm? _sheet;
+    private void ShowCheatSheet()
+    {
+        if (_sheet is { IsDisposed: false }) { _sheet.Activate(); return; }
+        _sheet = new CheatSheetForm(_settings, ShowSettings, ShowTestpad);
+        _sheet.Show();
+        _sheet.Activate();
+    }
+
+    private void ShowSettings()
+    {
+        if (_settingsForm is { IsDisposed: false }) { _settingsForm.Activate(); return; }
+        _settingsForm = new SettingsForm(_hid, _engine, _settings, s => { _settings = s; _engine.Apply(s); }, ShowTestpad);
+        _settingsForm.Show();
+        _settingsForm.Activate();
+    }
+
+    private void UpdateTray()
+    {
+        bool p = _engine.Paused && !_engine.LearningPaused;
+        _tray.Icon = p ? _iconOff : _iconOn;
+        string why = _engine.UserPaused ? "paused" : _engine.AutoPaused ? $"paused for {_engine.AutoPauseReason}" : "active";
+        string text = $"WheelDesk – {(_settings.IsConsole ? "console" : "mouse")} mode, {why}";
+        _tray.Text = text.Length > 63 ? text[..63] : text;
+        _pauseItem.Text = _engine.UserPaused ? "Resume" : "Pause";
+    }
+
+    protected override void ExitThreadCore()
+    {
+        _focus.Dispose();
+        _nav.Dispose();
+        _engine.Dispose();
+        _tray.Visible = false;
+        _tray.Dispose();
+        _osk.Close();
+        _hid.Dispose();
+        base.ExitThreadCore();
+    }
+
+    /// <summary>Draws a small steering-wheel icon so the exe needs no image files.</summary>
+    public static Icon MakeIcon(bool paused = false)
+    {
+        using var bmp = new Bitmap(32, 32);
+        using (var g = Graphics.FromImage(bmp))
+        {
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            var col = paused ? Color.FromArgb(150, 150, 150) : Color.FromArgb(0, 150, 255);
+            using var pen = new Pen(col, 4);
+            g.DrawEllipse(pen, 3, 3, 26, 26);
+            using var b = new SolidBrush(col);
+            g.FillEllipse(b, 12, 12, 8, 8);
+            using var spoke = new Pen(col, 3.5f);
+            g.DrawLine(spoke, 4, 15, 13, 16);
+            g.DrawLine(spoke, 28, 15, 19, 16);
+            g.DrawLine(spoke, 16, 20, 16, 28);
+            if (paused)
+            {
+                using var p = new Pen(Color.FromArgb(220, 60, 60), 3.5f);
+                g.DrawLine(p, 6, 26, 26, 6);
+            }
+        }
+        IntPtr h = bmp.GetHicon();
+        var icon = (Icon)Icon.FromHandle(h).Clone();
+        Native.DestroyIcon(h);
+        return icon;
+    }
+}
