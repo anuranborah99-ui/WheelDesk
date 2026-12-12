@@ -14,33 +14,110 @@ keyboard that never steals focus.
 4. Unzip `WheelDesk-win-x64.zip` anywhere (for example `C:\Tools\WheelDesk`) and run `WheelDesk.exe`.
    - Windows SmartScreen may say "Windows protected your PC" because the app isn't code-signed.
      Click **More info**, then **Run anyway**.
-5. The settings window opens. Click **Quick setup** and follow the yellow prompts:
-   turn the wheel, press the throttle and brake, then press the button you want for each action.
-   Click **Skip** for anything you don't want.
-6. Close the window. WheelDesk keeps running in the tray (the blue steering-wheel icon by the clock).
-   Tick **Start WheelDesk with Windows** if you want it every day.
+5. That's it. The built-in R3 layout is active right away, and a cheat sheet pops up showing it.
+   Right-click the tray icon to see the cheat sheet again or turn on **Start WheelDesk with Windows** in Settings.
 
-## How it works by default (after Quick setup)
+## The built-in Moza R3 layout
 
-| Input | Does |
-|---|---|
-| Turn the wheel | Moves the pointer left/right. It works like a big knob, so the wheel doesn't need to re-centre. |
-| Hold the "vertical" button/paddle + turn | Moves the pointer up/down |
-| Hold the "scroll" button/paddle + turn | Scrolls pages |
-| Throttle / brake | Pointer down / up (press harder to move faster) |
-| D-pad | Arrow keys (when the keyboard is open, it moves the yellow highlight instead) |
-| Left / right click buttons | Clicks. Hold the left click button to drag. |
-| Keyboard button | Shows or hides the on-screen keyboard |
-| "Type key" button | Types the highlighted key on the on-screen keyboard |
-| Switch app button | Alt+Tab. Tap again for the next window; it lets go of Alt after about 1 s. |
-| Enter / Escape / Start | Those keys |
+It's designed for hands at 9 and 3 o'clock: fingers on the paddles, thumbs on the buttons, feet on the pedals.
 
-The settings grid has many more actions you can assign: middle click, double click, scroll buttons,
-Task view, Show desktop, Back/Forward, close window, volume, play/pause, and 4 **custom key combos**
-(type things like `Ctrl+Shift+T` or `LWin+H` in the Keys column; `LWin+H` opens Windows voice typing).
+| Control | Normal | Keyboard open | In menus / Alt+Tab | Item highlighted (console nav) |
+|---|---|---|---|---|
+| Turn the wheel | Pointer left/right (knob style) | | | ends console nav |
+| Gas / brake | Pointer down / up | | | ends console nav |
+| Clutch (if fitted) | Scroll down | | | |
+| Right paddle | Left click (hold to drag) | | | |
+| Left paddle | Right click | | | |
+| A | Enter | **Enter + close keyboard** | Select / pick window | **Click the item** |
+| B | Esc | **Leave text box + close keyboard** | Back / cancel | Back (Esc) |
+| X | **Go home (show desktop)** | Backspace | | |
+| Y | **Alt+Tab** (tap again for next) | Space | | |
+| R | Hold + turn = pointer up/down | Type the highlighted key | | |
+| D-pad | Arrow keys / pointer (mouse mode), jump between items (console mode) | Move the key highlight | Arrow keys (moves the Alt+Tab selection) | Next item |
+| BOX | **Start menu** | | | |
+| START | **Switch Mouse / Console mode** | | | |
+| HOME | Show / hide keyboard | | | |
+| CAM (hold) + turn | Scroll | | | |
+| RADIO | Voice typing (Win+H) | | | |
+| N / WIP | Back / Forward | | | |
+| FL / PL | Copy / Paste | | | |
+| P | Task view | | | |
+| MENU | Tap: quick settings · Hold 1.5 s: pause WheelDesk | | | |
+| S1 / S2 | Volume down / up (one at a time) | | | |
 
-**Velocity mode** (in the settings) is an alternative where the wheel angle sets the pointer speed,
-like a joystick. It only feels right if the wheel springs back to centre, so turn on a
+**The keyboard opens by itself** when you click into any text box, and closes when you leave it.
+It opens on the opposite half of the screen from the pointer, so it never covers what you're typing in.
+
+## Two modes: Mouse and Console (START switches)
+
+A big badge on screen shows which mode you're in.
+
+**Mouse mode** drives the pointer in one of three ways (Settings or testpad):
+
+| Way | Left / right | Up / down | D-pad |
+|---|---|---|---|
+| Wheel + pedals (default) | Wheel | Gas / brake | Arrow keys |
+| D-pad | D-pad | D-pad | Moves the pointer (starts slow, speeds up) |
+| Hybrid | Wheel | D-pad | ↕ moves the pointer, ↔ arrow keys |
+
+**Console mode** has no pointer, just like a game menu:
+
+- **D-pad:** a yellow frame jumps to the nearest button, link, tab, list item or text field in that direction. At the edge of the page it scrolls.
+- **A:** selects the highlighted item. **B:** goes back (Esc).
+- **Wheel and pedals:** scroll the page.
+- **Paddles:** previous / next browser tab.
+- **In a text box:** the D-pad moves the text cursor.
+- **Apps that don't describe their buttons to Windows:** the D-pad falls back to Tab / Shift+Tab focus moves, and a badge tells you.
+
+**Firefox:** console mode needs Firefox's accessibility support (UI Automation). Click **Settings › Fix Firefox for
+console mode** and restart Firefox. This writes two settings into your Firefox profile's `user.js`:
+`accessibility.force_disabled = 0` and `accessibility.uia.enable = 1`. Delete those lines to undo it.
+
+In both modes, the Start menu, search, Alt+Tab and right-click menus use the D-pad as arrow keys, A to select and B to go back.
+
+**Press gas and brake together** to jump the pointer to the centre of the screen. It flashes so you can find it.
+
+**Which buttons click** (Settings or testpad): paddles (default), **A = left / B = right click**, or
+**B = left / A = right click**. When A/B click, the paddles take over Enter (right) and Esc (left).
+While the on-screen keyboard is open, A still types and B still deletes.
+
+Pedals are found automatically: WheelDesk locks onto the pedal axis the first time you press it and
+detects its resting position by itself. To swap gas and brake directions, tick **Swap pedals** in
+Settings or the testpad.
+
+## Pointer layouts
+
+Choose what moves the pointer in **Settings** or the **testpad**:
+
+| Layout | Left / right | Up / down |
+|---|---|---|
+| Wheel + pedals (default) | Wheel | Gas / brake |
+| Hybrid | Wheel | D-pad |
+| D-pad only | D-pad | D-pad |
+| Everything | Wheel and D-pad | Pedals and D-pad |
+
+When the D-pad moves the pointer, it starts slow so a quick tap nudges it a few pixels, then
+eases up to its top speed while you hold it. Start speed, top speed and ramp time are in the testpad,
+along with how fast held D-pad arrows repeat. In these layouts the
+D-pad no longer sends arrow keys, but it still moves the highlight on the on-screen keyboard.
+
+## Tuning testpad
+
+Right-click the tray icon and choose **Tuning testpad**. It has:
+
+- **Live meters** for steering, both pedals and scrolling, so you can see what WheelDesk reads.
+- **Every tuning slider in one place**, applied instantly: steering mode, sensitivity, acceleration,
+  **separate top speed, curve and dead zone for the gas and the brake**, D-pad speed, scroll speed, and swap pedals.
+- **A 15-target test.** Click each target with the right paddle. It measures your time, misses, and
+  overshoot separately for side to side, moving down and moving up (so each pedal gets its own suggestion). Then **Apply suggestion**
+  adjusts the settings. Run it two or three times and it settles on what suits you.
+- **A scroll test list** for trying CAM + wheel and the clutch.
+
+If a button does the wrong thing on your wheel (Pit House can renumber buttons), open **Settings**
+and click **Learn** on that row, then press the button you want.
+
+**Velocity mode** (steering mode in the testpad) is an alternative where the wheel angle sets the
+pointer speed, like a joystick. It only feels right if the wheel springs back to centre, so turn on a
 spring/centering effect in Pit House if you use it.
 
 ## Games
@@ -54,8 +131,8 @@ assign a **Pause / resume WheelDesk** button, or right-click the tray icon and c
 - Windows doesn't let normal apps send input to apps running **as administrator** (Task Manager, some
   installers). To control those, right-click WheelDesk.exe and choose **Run as administrator**.
 - The Windows sign-in / lock screen can't be controlled by any app like this.
-- Wheel buttons are numbered however Moza's firmware numbers them, which is why Quick setup asks you
-  to press them rather than guessing.
+- The built-in layout uses the button numbers published for the R3 wheel. Pit House can renumber buttons; if it
+  has, use Learn on the rows that are off.
 
 ## Building from source
 

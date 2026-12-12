@@ -25,7 +25,16 @@ public sealed class Engine : IDisposable
     public string AutoPauseReason { get; private set; } = "";
     public bool Paused => UserPaused || AutoPaused || LearningPaused;
 
+    // live values for the testpad
+    public double LiveGas, LiveBrake;
+    public event Action<System.Drawing.Point>? FlashPointer;
+    public double LiveSteer, LiveDown, LiveUp, LiveScroll, WheelPixels, PedalPixels;
+
     public event Action? ToggleKeyboard;
+    public event Action? OpenTestpad;
+    public event Action? HideKeyboard;
+    public Navigator? Nav;
+    private bool _menuOn;
     public event Action<int, int>? OskNavigate;
     public event Action? OskPress;
     public event Action? PauseStateChanged;
@@ -41,13 +50,23 @@ public sealed class Engine : IDisposable
     private readonly Stopwatch _clock = Stopwatch.StartNew();
     private long _lastAutoCheck;
     private bool _wasPaused;
+    private long _toggleSince = -1;
+    private long _dpadSince = -1;
+    private bool _bothLatched;
+    private bool _altTabNav;
+    private readonly HashSet<string> _consumed = new();
+    private long _lastMenuCheck;
+    /// <summary>True while Start, search, the Alt+Tab / Task view switcher or a classic menu is in front.</summary>
+    public volatile bool MenuActive;
+    private const long HoldMs = 1500;
+    private readonly Dictionary<string, long> _pressedAt = new();
 
     public Engine(HidInput hid, Settings settings, SynchronizationContext ui)
     {
         _hid = hid; _settings = settings; _ui = ui;
     }
 
-    public void Apply(Settings s) { _settings = s; _prevWheel = double.NaN; }
+    public void Apply(Settings s) { _settings = s; _prevWheel = double.NaN; _pedalLock.Clear(); _autoRest.Clear(); }
 
     public void Start()
     {
@@ -83,27 +102,91 @@ public sealed class Engine : IDisposable
     }
 
     // ---------- input lookup ----------
+    private readonly List<DeviceState> _ordered = new();
+
+    /// <summary>Devices with a D-pad (the wheel base) first, so "*" axes resolve to the base.</summary>
+    private List<DeviceState> Ordered(Dictionary<string, DeviceState> devs)
+    {
+        _ordered.Clear();
+        foreach (var d in devs.Values) if (d.HasHat) _ordered.Add(d);
+        foreach (var d in devs.Values) if (!d.HasHat) _ordered.Add(d);
+        return _ordered;
+    }
+
     private static bool IsPressed(Dictionary<string, DeviceState> devs, InputRef? r)
     {
         if (r == null || string.IsNullOrEmpty(r.Control)) return false;
-        if (r.Device == "*") return devs.Values.Any(d => d.Pressed.Contains(r.Control));
-        return devs.TryGetValue(r.Device, out var d) && d.Pressed.Contains(r.Control);
+        if (Has(devs, r, r.Control)) return true;
+        // buttons can list fallbacks, e.g. a D-pad that some firmware reports as a hat and some as buttons 5-8
+        if (r.Alternatives != null && !r.AutoRest)
+            foreach (var a in r.Alternatives) if (Has(devs, r, a)) return true;
+        return false;
     }
 
-    private static double? AxisRaw(Dictionary<string, DeviceState> devs, InputRef? r)
+    private static bool Has(Dictionary<string, DeviceState> devs, InputRef r, string ctl)
+    {
+        if (r.Device == "*") { foreach (var d in devs.Values) if (d.Pressed.Contains(ctl)) return true; return false; }
+        return devs.TryGetValue(r.Device, out var dv) && dv.Pressed.Contains(ctl);
+    }
+
+    private double? AxisRaw(Dictionary<string, DeviceState> devs, InputRef? r)
     {
         if (r == null || string.IsNullOrEmpty(r.Control)) return null;
         if (r.Device == "*")
         {
-            foreach (var d in devs.Values) if (d.Axes.TryGetValue(r.Control, out var v)) return v;
+            foreach (var d in Ordered(devs)) if (d.Axes.TryGetValue(r.Control, out var v)) return v;
             return null;
         }
         return devs.TryGetValue(r.Device, out var dev) && dev.Axes.TryGetValue(r.Control, out var x) ? x : null;
     }
 
-    /// <summary>Pedal style 0..1 value using learned rest/full positions.</summary>
-    private static double Pedal(Dictionary<string, DeviceState> devs, InputRef? r, double dead)
+    // ----- automatic pedal detection -----
+    private readonly Dictionary<string, double> _autoRest = new();          // "dev|axis" -> 0 or 1 (NaN = not a pedal)
+    private readonly Dictionary<InputRef, (string dev, string ctl)> _pedalLock = new();
+
+    /// <summary>
+    /// Pedal value with no calibration: candidate axes rest at one end (0 or 1). The first candidate
+    /// that actually gets pressed is locked in for this action. Axes resting mid-range are ignored.
+    /// </summary>
+    private double AutoPedal(Dictionary<string, DeviceState> devs, InputRef r, double dead)
     {
+        if (_pedalLock.TryGetValue(r, out var lk))
+        {
+            if (devs.TryGetValue(lk.dev, out var ld) && ld.Axes.TryGetValue(lk.ctl, out var lv))
+                return Shape(Math.Abs(lv - _autoRest[lk.dev + "|" + lk.ctl]), dead);
+            return 0;
+        }
+        var steering = _settings.Get("PointerX").Input;
+        foreach (var ctl in new[] { r.Control }.Concat(r.Alternatives ?? new()))
+        {
+            foreach (var d in Ordered(devs))
+            {
+                if (!d.Axes.TryGetValue(ctl, out var v)) continue;
+                if (steering != null && ctl == steering.Control && (steering.Device == "*" ? d == _ordered.FirstOrDefault(x => x.Axes.ContainsKey(ctl)) : d.Key == steering.Device)) continue;
+                string key = d.Key + "|" + ctl;
+                if (!_autoRest.TryGetValue(key, out var rest))
+                {
+                    rest = v < 0.2 ? 0 : v > 0.8 ? 1 : double.NaN;
+                    _autoRest[key] = rest;
+                }
+                if (double.IsNaN(rest)) continue;
+                double p = Math.Abs(v - rest);
+                if (p > 0.3 && !_pedalLock.Values.Contains((d.Key, ctl)))
+                {
+                    _pedalLock[r] = (d.Key, ctl);
+                    return Shape(p, dead);
+                }
+            }
+        }
+        return 0;
+    }
+
+    private static double Shape(double p, double dead) => p < dead ? 0 : Math.Min(1, (p - dead) / (1 - dead));
+
+    /// <summary>Pedal style 0..1 value using learned rest/full positions.</summary>
+    private double Pedal(Dictionary<string, DeviceState> devs, InputRef? r, double dead)
+    {
+        if (r is { AutoRest: true }) return AutoPedal(devs, r, dead);
         var raw = AxisRaw(devs, r);
         if (raw == null || r == null) return 0;
         double span = r.Full - r.Rest;
@@ -119,6 +202,8 @@ public sealed class Engine : IDisposable
         var s = _settings;
         long nowMs = _clock.ElapsedMilliseconds;
 
+        if (nowMs - _lastMenuCheck > 150) { _lastMenuCheck = nowMs; MenuActive = s.MenuMode && Foreground.IsMenuLike(); }
+
         // auto pause check once a second
         if (nowMs - _lastAutoCheck > 1000)
         {
@@ -126,10 +211,13 @@ public sealed class Engine : IDisposable
             CheckAutoPause(s);
         }
 
-        // the pause toggle works even while paused
-        bool toggleDown = IsPressed(devs, s.Get("MappingToggle").Input) && !LearningPaused;
-        if (toggleDown && !_down.GetValueOrDefault("MappingToggle"))
+        // the pause toggle works even while paused: hold its button for 1.5 s
+        var toggleRef = s.Get("MappingToggle").Input;
+        bool toggleDown = IsPressed(devs, toggleRef) && !LearningPaused;
+        if (toggleDown && !_down.GetValueOrDefault("MappingToggle")) _toggleSince = nowMs;
+        if (toggleDown && _toggleSince >= 0 && nowMs - _toggleSince >= HoldMs)
         {
+            _toggleSince = -1; // fire once per hold
             UserPaused = !UserPaused;
             Post(() => PauseStateChanged?.Invoke());
         }
@@ -149,7 +237,8 @@ public sealed class Engine : IDisposable
             _wasPaused = false;
         }
 
-        bool layerScroll = IsPressed(devs, s.Get("LayerScroll").Input);
+        // console mode has no pointer: the wheel scrolls instead
+        bool layerScroll = s.Console || IsPressed(devs, s.Get("LayerScroll").Input);
         bool layerVert = IsPressed(devs, s.Get("LayerVertical").Input);
 
         double mx = 0, my = 0, scroll = 0; // pixels / wheel units for this tick
@@ -177,28 +266,84 @@ public sealed class Engine : IDisposable
                 _prevWheel = wheelRaw.Value;
                 double pct = d * 100;                            // % of the full rotation range
                 double rate = Math.Abs(pct) / dt;                // %/s
-                double accel = 1 + Math.Min(3, rate / 40);       // faster turns go further
+                double accel = 1 + Math.Min(4, rate / 40) * Math.Clamp(s.WheelAccel, 0, 3); // faster turns go further
                 outVal = layerScroll ? pct * s.ScrollSpeed * 24 : pct * s.WheelSensitivity * 10 * accel;
             }
+            LiveSteer = Math.Clamp((wheelRaw.Value - wheelRef.Rest) * dir * 2, -1, 1);
             if (layerScroll) scroll -= outVal;          // turn right = scroll down
-            else if (layerVert) my += outVal;           // turn right = pointer down
-            else mx += outVal;
+            else if (s.WheelMovesPointer)
+            {
+                WheelPixels += Math.Abs(outVal);
+                if (layerVert) my += outVal;            // turn right = pointer down
+                else mx += outVal;
+            }
         }
 
         // ----- pedals -----
-        my += Pedal(devs, s.Get("PointerDown").Input, s.PedalDeadzone) is var pd && pd > 0 ? s.PedalSpeed * pd * pd * dt : 0;
-        my -= Pedal(devs, s.Get("PointerUp").Input, s.PedalDeadzone) is var pu && pu > 0 ? s.PedalSpeed * pu * pu * dt : 0;
+        // physical pedals with their own tuning; swapping only changes the direction they move
+        double gas = Pedal(devs, s.Get("PointerDown").Input, s.GasDeadzone);
+        double brake = Pedal(devs, s.Get("PointerUp").Input, s.BrakeDeadzone);
+        LiveGas = gas; LiveBrake = brake;
+
+        // both pedals together = centre the pointer and flash it (once per press)
+        if (s.BothPedalsCentre && s.PedalsMovePointer)
+        {
+            if (!_bothLatched && gas > 0.35 && brake > 0.35) { _bothLatched = true; CentrePointer(); }
+            else if (_bothLatched && gas < 0.08 && brake < 0.08) _bothLatched = false;
+        }
+        if (_bothLatched) { gas = 0; brake = 0; }
+
+        double gasPx = Math.Pow(gas, Math.Clamp(s.GasCurve, 1, 4)) * s.GasSpeed;
+        double brakePx = Math.Pow(brake, Math.Clamp(s.BrakeCurve, 1, 4)) * s.BrakeSpeed;
+        double downPx = s.SwapPedals ? brakePx : gasPx, upPx = s.SwapPedals ? gasPx : brakePx;
+        LiveDown = s.SwapPedals ? brake : gas; LiveUp = s.SwapPedals ? gas : brake;
+        double curve = 2.0;
+        double pedalPx = s.PedalsMovePointer ? (downPx - upPx) * dt : 0;
+        if (s.Console) // pedals scroll in console mode (the "down" pedal scrolls down)
+        {
+            double dn = s.SwapPedals ? brake : gas, upv = s.SwapPedals ? gas : brake;
+            scroll += (Math.Pow(upv, 2) - Math.Pow(dn, 2)) * s.ScrollSpeed * 360 * dt;
+        }
+        my += pedalPx;
+        PedalPixels += Math.Abs(pedalPx);
+
+        // ----- D-pad pointer (D-pad only / hybrid layouts) -----
+        bool oskNavOn = (OskVisible && s.OskControllerNav) || _altTabActive || (s.MenuMode && MenuActive && !OskVisible);
+        int ddx = 0, ddy = 0;
+        if (s.DpadHorizontal && !oskNavOn)
+            ddx = (IsPressed(devs, s.Get("Right").Input) ? 1 : 0) - (IsPressed(devs, s.Get("Left").Input) ? 1 : 0);
+        if (s.DpadVertical && !oskNavOn)
+            ddy = (IsPressed(devs, s.Get("Down").Input) ? 1 : 0) - (IsPressed(devs, s.Get("Up").Input) ? 1 : 0);
+        if (ddx != 0 || ddy != 0)
+        {
+            if (_dpadSince < 0) _dpadSince = nowMs;
+            double t = (nowMs - _dpadSince) / 1000.0;
+            double ramp = Math.Max(0.05, s.DpadRamp);
+            // starts slow (fine positioning with a tap), eases up to top speed while held
+            double e = Math.Min(1, t / ramp); e = e * e;
+            double start = Math.Min(s.DpadStartSpeed, s.DpadSpeed);
+            double speed = start + (s.DpadSpeed - start) * e;
+            double norm = ddx != 0 && ddy != 0 ? 0.7071 : 1;
+            double px = speed * dt * norm;
+            mx += ddx * px; my += ddy * px;
+            if (ddx != 0) WheelPixels += Math.Abs(ddx * px);
+            if (ddy != 0) PedalPixels += Math.Abs(ddy * px);
+        }
+        else _dpadSince = -1;
         double sd = Pedal(devs, s.Get("ScrollDownAxis").Input, s.PedalDeadzone);
         double su = Pedal(devs, s.Get("ScrollUpAxis").Input, s.PedalDeadzone);
-        scroll += (su * su - sd * sd) * s.ScrollSpeed * 360 * dt;
+        LiveScroll = su - sd;
+        scroll += (Math.Pow(su, curve) - Math.Pow(sd, curve)) * s.ScrollSpeed * 360 * dt;
 
         // ----- apply pointer -----
         _remX += mx; _remY += my;
         int ix = (int)Math.Truncate(_remX), iy = (int)Math.Truncate(_remY);
         _remX -= ix; _remY -= iy;
         KeySender.MouseMove(ix, iy);
+        if ((ix != 0 || iy != 0) && Nav is { Active: true }) Nav.Hide(); // driving the pointer ends console navigation
 
         _scrollAcc += scroll;
+        if (scroll != 0 && Nav != null) Nav.MarkDirty(); // the page moved: re-scan elements on the next D-pad press
         if (Math.Abs(_scrollAcc) >= 15)
         {
             int amt = (int)Math.Truncate(_scrollAcc);
@@ -207,25 +352,57 @@ public sealed class Engine : IDisposable
         }
 
         // ----- buttons -----
+        // Context layers: while the on-screen keyboard is open "Osk*" actions win over others on the same button;
+        // in menus (Start, search, Alt+Tab, right-click menus) "Menu*" actions win. E.g. A = left click normally,
+        // A = select in the Start menu, A = Enter + close while typing.
+        bool oskOn = OskVisible;
+        bool menuOn = !oskOn && (_altTabActive || (s.MenuMode && MenuActive));
+        _menuOn = menuOn;
+        bool navOn = !oskOn && !menuOn && s.Console;
+        string? prio = oskOn ? "Osk" : menuOn ? "Menu" : navOn ? "Nav" : null;
+        _consumed.Clear();
         foreach (var b in s.Bindings)
         {
             var def = Actions.ById[b.Action];
             if (def.Kind != ActionKind.Button || b.Action is "MappingToggle" or "LayerScroll" or "LayerVertical") continue;
             bool isDown = IsPressed(devs, b.Input);
+            if (b.Action.StartsWith("Osk") && !oskOn) isDown = false;
+            if (b.Action.StartsWith("Menu") && !menuOn) isDown = false;
+            if ((b.Action.StartsWith("Nav") || b.Action.StartsWith("Con")) && !navOn) isDown = false;
+            // D-pad directions that move the pointer don't also send arrow keys (except in menus / keyboard)
+            if (!(menuOn || (oskOn && s.OskControllerNav)) &&
+                ((s.DpadHorizontal && b.Action is "Left" or "Right") || (s.DpadVertical && b.Action is "Up" or "Down"))) isDown = false;
+            if (prio != null && isDown && !InLayer(b.Action, prio) &&
+                s.Bindings.Any(o => InLayer(o.Action, prio) && o.Input != null && o.Input.SameAs(b.Input))) isDown = false;
             bool was = _down.GetValueOrDefault(b.Action);
             _down[b.Action] = isDown;
 
-            if (isDown && !was) { OnPress(b, def); _nextRepeat[b.Action] = nowMs + 400; }
+            // shares its button with the hold-to-pause toggle: act on a short tap (on release)
+            if (b.Input != null && b.Input.SameAs(toggleRef))
+            {
+                if (isDown && !was) _pressedAt[b.Action] = nowMs;
+                else if (!isDown && was && nowMs - _pressedAt.GetValueOrDefault(b.Action) < HoldMs) { OnPress(b, def); OnRelease(b); }
+                continue;
+            }
+
+            if (isDown && !was)
+            {
+                // one physical press triggers one thing per tick (e.g. A closing Alt+Tab must not also send Enter)
+                string key = b.Input!.Device + "|" + b.Input.Control;
+                if (_consumed.Contains(key)) { continue; }
+                if (OnPress(b, def)) _consumed.Add(key);
+                _nextRepeat[b.Action] = nowMs + s.ArrowRepeatDelay;
+            }
             else if (!isDown && was) OnRelease(b);
             else if (isDown && def.Repeat && nowMs >= _nextRepeat.GetValueOrDefault(b.Action))
             {
-                _nextRepeat[b.Action] = nowMs + 60;
+                _nextRepeat[b.Action] = nowMs + (long)(1000 / Math.Clamp(s.ArrowRepeatRate, 1, 40));
                 OnRepeat(b);
             }
         }
 
-        // Alt+Tab: let go of Alt once the user stops tapping
-        if (_altTabActive && nowMs - _altTabLast > 900) EndAltTab();
+        // Alt+Tab: let go of Alt (= switch) once the user stops; longer while steering it with the D-pad
+        if (_altTabActive && nowMs - _altTabLast > (_altTabNav ? 4000 : 900)) EndAltTab();
     }
 
     private bool OskNav(string action, out int dx, out int dy)
@@ -242,47 +419,92 @@ public sealed class Engine : IDisposable
         return false;
     }
 
-    private void OnPress(Binding b, ActionDef def)
+    private static bool InLayer(string action, string prio) =>
+        prio == "Nav" ? action.StartsWith("Nav") || action.StartsWith("Con") : action.StartsWith(prio);
+
+    private bool ConsoleNav() => Nav != null && _settings.Console && !OskVisible && !_altTabActive && !_menuOn;
+
+    public event Action? ModeChanged;
+
+    private void NavMove(string dir)
     {
-        if (OskNav(b.Action, out int nx, out int ny)) { Post(() => OskNavigate?.Invoke(nx, ny)); return; }
+        switch (dir)
+        {
+            case "Up": Nav!.Move(0, -1); break;
+            case "Down": Nav!.Move(0, 1); break;
+            case "Left": Nav!.Move(-1, 0); break;
+            case "Right": Nav!.Move(1, 0); break;
+        }
+    }
+
+    private static readonly Dictionary<string, ushort> ArrowVk = new() { ["Up"] = 0x26, ["Down"] = 0x28, ["Left"] = 0x25, ["Right"] = 0x27 };
+
+    /// <returns>true when the press was fully handled by a context action (alt-tab / keyboard).</returns>
+    private bool OnPress(Binding b, ActionDef def)
+    {
+        if (OskNav(b.Action, out int nx, out int ny)) { Post(() => OskNavigate?.Invoke(nx, ny)); return true; }
+
+        // steering the Alt+Tab switcher: D-pad moves, A picks, B cancels
+        if (_altTabActive)
+        {
+            if (ArrowVk.TryGetValue(b.Action, out var vk)) { KeySender.Tap(new[] { vk }); _altTabLast = _clock.ElapsedMilliseconds; _altTabNav = true; return true; }
+            if (b.Action is "MenuSelect" or "Enter" or "LeftClick") { EndAltTab(); return true; }
+            if (b.Action is "MenuBack" or "Escape") { KeySender.Tap(new ushort[] { 0x1B }); EndAltTab(); return true; }
+        }
+
+        // console navigation: D-pad jumps between buttons / links in the app in front
+        if (ConsoleNav() && ArrowVk.ContainsKey(b.Action)) { NavMove(b.Action); return true; }
+
         switch (b.Action)
         {
-            case "LeftClick":
-                if (_altTabActive) { EndAltTab(); return; }
-                KeySender.MouseFlags(Native.MOUSEEVENTF_LEFTDOWN); return;
-            case "RightClick": KeySender.MouseFlags(Native.MOUSEEVENTF_RIGHTDOWN); return;
-            case "MiddleClick": KeySender.MouseFlags(Native.MOUSEEVENTF_MIDDLEDOWN); return;
+            case "NavSelect":
+                if (Nav is { Active: true }) Nav.Select(); else KeySender.Tap(new ushort[] { 0x0D });
+                return true;
+            case "ModeToggle":
+                Post(() => ModeChanged?.Invoke());
+                return true;
+            case "NavBack": KeySender.Tap(new ushort[] { 0x1B }); Nav?.Invalidate(); return true;
+            case "LeftClick": Nav?.Hide(); KeySender.MouseFlags(Native.MOUSEEVENTF_LEFTDOWN); return false;
+            case "RightClick": Nav?.Hide(); KeySender.MouseFlags(Native.MOUSEEVENTF_RIGHTDOWN); return false;
+            case "MiddleClick": KeySender.MouseFlags(Native.MOUSEEVENTF_MIDDLEDOWN); return false;
             case "DoubleClick":
                 for (int i = 0; i < 2; i++) { KeySender.MouseFlags(Native.MOUSEEVENTF_LEFTDOWN); KeySender.MouseFlags(Native.MOUSEEVENTF_LEFTUP); }
-                return;
-            case "ScrollUpBtn": KeySender.Scroll(120); return;
-            case "ScrollDownBtn": KeySender.Scroll(-120); return;
-            case "KeyboardToggle": Post(() => ToggleKeyboard?.Invoke()); return;
-            case "OskPress": if (OskVisible) Post(() => OskPress?.Invoke()); return;
+                return false;
+            case "ScrollUpBtn": KeySender.Scroll(120); return false;
+            case "ScrollDownBtn": KeySender.Scroll(-120); return false;
+            case "KeyboardToggle": Post(() => ToggleKeyboard?.Invoke()); return true;
+            case "Testpad": Post(() => OpenTestpad?.Invoke()); return true;
+            case "FindPointer": CentrePointer(); return true;
+            case "OskPress": Post(() => OskPress?.Invoke()); return true;
+            case "OskSpace": KeySender.TypeChar(' '); return true;
+            case "OskEnter": KeySender.Tap(new ushort[] { 0x0D }); Post(() => HideKeyboard?.Invoke()); return true;
+            case "OskExit": KeySender.Tap(new ushort[] { 0x1B }); Post(() => HideKeyboard?.Invoke()); return true;
             case "AltTab":
             case "AltShiftTab":
-                if (!_altTabActive) { KeySender.KeyDown(0x12); _altTabActive = true; }
+                if (!_altTabActive) { KeySender.KeyDown(0x12); _altTabActive = true; _altTabNav = false; }
                 if (b.Action == "AltShiftTab") KeySender.Tap(new ushort[] { 0x10, 0x09 });
                 else KeySender.Tap(new ushort[] { 0x09 });
                 _altTabLast = _clock.ElapsedMilliseconds;
-                return;
-            case "Enter" when _altTabActive:
-                EndAltTab(); return;
+                return true;
         }
         var keys = KeySender.Parse(Actions.IsCustom(b.Action) ? b.Keys : def.DefaultKeys);
-        if (keys.Count == 0) return;
-        if (def.Repeat) { KeySender.Tap(keys); return; }
+        if (keys.Count == 0) return false;
+        if (def.Repeat) { KeySender.Tap(keys); return b.Action.StartsWith("Menu") || b.Action.StartsWith("Osk"); }
         KeySender.ComboDown(keys);
         _heldKeys[b.Action] = keys;
+        return b.Action.StartsWith("Menu") || b.Action.StartsWith("Osk") || b.Action.StartsWith("Con") || b.Action.StartsWith("Nav");
     }
 
     private void OnRepeat(Binding b)
     {
         if (OskNav(b.Action, out int nx, out int ny)) { Post(() => OskNavigate?.Invoke(nx, ny)); return; }
+        if (_altTabActive && ArrowVk.TryGetValue(b.Action, out var avk)) { KeySender.Tap(new[] { avk }); _altTabLast = _clock.ElapsedMilliseconds; return; }
+        if (ConsoleNav() && ArrowVk.ContainsKey(b.Action)) { NavMove(b.Action); return; }
         switch (b.Action)
         {
             case "ScrollUpBtn": KeySender.Scroll(120); return;
             case "ScrollDownBtn": KeySender.Scroll(-120); return;
+            case "OskSpace": KeySender.TypeChar(' '); return;
         }
         var def = Actions.ById[b.Action];
         var keys = KeySender.Parse(Actions.IsCustom(b.Action) ? b.Keys : def.DefaultKeys);
@@ -298,6 +520,16 @@ public sealed class Engine : IDisposable
             case "MiddleClick": KeySender.MouseFlags(Native.MOUSEEVENTF_MIDDLEUP); return;
         }
         if (_heldKeys.Remove(b.Action, out var keys)) KeySender.ComboUp(keys);
+    }
+
+    /// <summary>Moves the pointer to the centre of the monitor it's on and flashes rings around it.</summary>
+    private void CentrePointer()
+    {
+        var scr = System.Windows.Forms.Screen.FromPoint(System.Windows.Forms.Cursor.Position).Bounds;
+        var c = new System.Drawing.Point(scr.Left + scr.Width / 2, scr.Top + scr.Height / 2);
+        System.Windows.Forms.Cursor.Position = c;
+        _remX = _remY = 0;
+        Post(() => FlashPointer?.Invoke(c));
     }
 
     private void EndAltTab()

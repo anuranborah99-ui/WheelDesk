@@ -14,6 +14,7 @@ public sealed class SettingsForm : Form
     private readonly Engine _engine;
     private Settings _s;
     private readonly Action<Settings> _replaceSettings;
+    private readonly Action _openTestpad;
 
     private readonly DataGridView _grid = new();
     private readonly TextBox _live = new();
@@ -31,24 +32,26 @@ public sealed class SettingsForm : Form
     private readonly Queue<string> _wizard = new();
     private int _liveTick;
 
-    public SettingsForm(HidInput hid, Engine engine, Settings s, Action<Settings> replaceSettings)
+    public SettingsForm(HidInput hid, Engine engine, Settings s, Action<Settings> replaceSettings, Action openTestpad)
     {
-        _hid = hid; _engine = engine; _s = s; _replaceSettings = replaceSettings;
+        _hid = hid; _engine = engine; _s = s; _replaceSettings = replaceSettings; _openTestpad = openTestpad;
         Text = "WheelDesk settings";
-        Size = new Size(1040, 780);
-        MinimumSize = new Size(900, 640);
+        Size = new Size(1180, 820);
+        MinimumSize = new Size(980, 660);
         StartPosition = FormStartPosition.CenterScreen;
-        Font = new Font("Segoe UI", 9.5f);
         Icon = TrayApp.MakeIcon();
 
-        var split = new SplitContainer { Dock = DockStyle.Fill, Orientation = Orientation.Vertical, SplitterDistance = 640 };
+        var split = new SplitContainer { Dock = DockStyle.Fill, Orientation = Orientation.Vertical, SplitterDistance = 760, SplitterWidth = 1 };
         Controls.Add(split);
+        Controls.Add(Theme.Header("WheelDesk", "Your Moza R3 as a mouse and keyboard. Everything saves automatically."));
 
         // ---- prompt bar ----
-        var top = new Panel { Dock = DockStyle.Top, Height = 58, Padding = new Padding(8), BackColor = Color.FromArgb(255, 248, 220) };
+        var top = new Panel { Dock = DockStyle.Top, Height = 54, Padding = new Padding(14, 8, 8, 8), BackColor = Color.FromArgb(22, 44, 72), Margin = new Padding(0) };
         _prompt.Dock = DockStyle.Fill;
-        _prompt.Font = new Font("Segoe UI", 11f, FontStyle.Bold);
-        _prompt.Text = "Click “Quick setup” to teach WheelDesk your wheel, pedals and buttons (takes ~1 minute).";
+        _prompt.TextAlign = ContentAlignment.MiddleLeft;
+        _prompt.ForeColor = Color.FromArgb(200, 225, 255);
+        _prompt.Font = new Font("Segoe UI Variable Text", 10.5f, FontStyle.Bold);
+        _prompt.Text = "The Moza R3 layout is already active. Only click Learn on a row if a button does the wrong thing.";
         _skip.Dock = DockStyle.Right; _skip.Width = 80;
         _cancelLearn.Dock = DockStyle.Right; _cancelLearn.Width = 80;
         top.Controls.Add(_prompt); top.Controls.Add(_skip); top.Controls.Add(_cancelLearn);
@@ -60,7 +63,7 @@ public sealed class SettingsForm : Form
         _grid.AllowUserToAddRows = false; _grid.AllowUserToDeleteRows = false; _grid.RowHeadersVisible = false;
         _grid.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
         _grid.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
-        _grid.BackgroundColor = SystemColors.Window;
+        _grid.ReadOnly = false;
         _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Action", HeaderText = "Action", ReadOnly = true, FillWeight = 42 });
         _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Input", HeaderText = "Wheel / pedal input", ReadOnly = true, FillWeight = 38 });
         _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Keys", HeaderText = "Keys (custom)", FillWeight = 18 });
@@ -74,16 +77,16 @@ public sealed class SettingsForm : Form
             if (Actions.IsCustom(b.Action)) { b.Keys = Convert.ToString(_grid.Rows[e.RowIndex].Cells[2].Value) ?? ""; Save(); }
         };
 
-        var buttons = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 42, Padding = new Padding(4) };
-        var quick = new Button { Text = "Quick setup", Width = 120, Height = 30 };
+        var buttons = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 54, Padding = new Padding(0, 10, 0, 0) };
+        var quick = new Button { Text = "Remap everything", Width = 160, Height = 34 };
         quick.Click += (_, _) => StartWizard();
-        var reset = new Button { Text = "Reset to defaults", Width = 140, Height = 30 };
+        var reset = new Button { Text = "Reset to defaults", Width = 160, Height = 34 };
         reset.Click += (_, _) =>
         {
-            if (MessageBox.Show(this, "Forget all learned inputs and settings?", "WheelDesk", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
+            if (MessageBox.Show(this, "Go back to the built-in Moza R3 layout and default settings?", "WheelDesk", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
             _s = Settings.Defaults(); _s.FirstRunDone = true; _replaceSettings(_s); Save(); FillGrid(); LoadOptions();
         };
-        var close = new Button { Text = "Close", Width = 100, Height = 30 };
+        var close = new Button { Text = "Done", Width = 120, Height = 34, Tag = "primary" };
         close.Click += (_, _) => Close();
         buttons.Controls.AddRange(new Control[] { quick, reset, close });
 
@@ -92,46 +95,72 @@ public sealed class SettingsForm : Form
         split.Panel1.Controls.Add(top);
 
         // ---- options + live view ----
-        var right = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, Padding = new Padding(6), AutoScroll = true };
+        split.Panel1.Padding = new Padding(20, 0, 12, 16);
+        var right = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, Padding = new Padding(16, 0, 16, 16), AutoScroll = true };
         split.Panel2.Controls.Add(right);
         BuildOptions(right);
 
         _live.Multiline = true; _live.ReadOnly = true; _live.ScrollBars = ScrollBars.Vertical;
-        _live.Font = new Font("Consolas", 9f); _live.Dock = DockStyle.Fill; _live.Height = 220;
-        right.Controls.Add(new Label { Text = "Live input (what Windows sees):", AutoSize = true, Font = new Font(Font, FontStyle.Bold), Margin = new Padding(0, 10, 0, 2) });
+        _live.Font = new Font("Cascadia Mono", 9f); _live.Dock = DockStyle.Fill; _live.Height = 220;
+        right.Controls.Add(Theme.Heading("Live input (what Windows sees)"));
         right.Controls.Add(_live);
         right.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
         FillGrid();
+        Theme.Apply(this);
+        top.BackColor = Color.FromArgb(22, 44, 72);
+        Activated += (_, _) => LoadOptions();
         _timer.Tick += (_, _) => OnTimer();
         _timer.Start();
         FormClosed += (_, _) => { _timer.Stop(); _engine.LearningPaused = false; };
     }
 
     // ---------- options ----------
-    private ComboBox _mode = new();
-    private TrackBar _sens = new(), _pedal = new(), _scroll = new();
-    private CheckBox _fs = new(), _nav = new(), _autostart = new();
+    private CheckBox _fs = new(), _nav = new(), _autostart = new(), _swap = new();
+    private bool _loadingOpts;
+    private readonly ComboBox _layout = new(), _clicks = new(), _modeBox = new();
+    private readonly CheckBox _both = new(), _autoKb = new(), _menu = new();
     private TextBox _apps = new();
 
     private void BuildOptions(TableLayoutPanel p)
     {
-        Label L(string t, bool bold = false) => new() { Text = t, AutoSize = true, MaximumSize = new Size(340, 0), Font = bold ? new Font(Font, FontStyle.Bold) : Font, Margin = new Padding(0, 8, 0, 0) };
+        Label L(string t, bool bold = false) => bold ? Theme.Heading(t) :
+            new() { Text = t, AutoSize = true, MaximumSize = new Size(340, 0), ForeColor = Theme.Muted, Font = Theme.Small, Margin = new Padding(0, 4, 0, 4) };
 
-        p.Controls.Add(L("Steering mode", true));
-        _mode.DropDownStyle = ComboBoxStyle.DropDownList; _mode.Width = 330;
-        _mode.Items.AddRange(new object[] { "Delta – turn wheel like a knob (recommended)", "Velocity – angle sets speed (needs centering spring)" });
-        p.Controls.Add(_mode);
-        p.Controls.Add(L("Steering sensitivity"));
-        _sens.Minimum = 1; _sens.Maximum = 20; _sens.Width = 330; _sens.TickFrequency = 1;
-        p.Controls.Add(_sens);
-        p.Controls.Add(L("Pedal pointer speed"));
-        _pedal.Minimum = 3; _pedal.Maximum = 40; _pedal.Width = 330;
-        p.Controls.Add(_pedal);
-        p.Controls.Add(L("Scroll speed"));
-        _scroll.Minimum = 1; _scroll.Maximum = 15; _scroll.Width = 330;
-        p.Controls.Add(_scroll);
-
+        p.Controls.Add(L("Mouse mode: what moves the pointer", true));
+        _layout.DropDownStyle = ComboBoxStyle.DropDownList; _layout.Width = 330;
+        foreach (var l in Settings.PointerLayouts) _layout.Items.Add(l.label);
+        p.Controls.Add(_layout);
+        p.Controls.Add(L("In the D-pad and hybrid layouts the D-pad moves the pointer instead of sending arrow keys (it still drives the on-screen keyboard)."));
+        p.Controls.Add(L("Mode (START switches)", true));
+        _modeBox.DropDownStyle = ComboBoxStyle.DropDownList; _modeBox.Width = 330;
+        _modeBox.Items.AddRange(new object[] { "Mouse mode: drive the pointer", "Console mode: D-pad jumps between elements" });
+        p.Controls.Add(_modeBox);
+        p.Controls.Add(L("Console mode: the D-pad highlights the next button, link, tab or field, A selects, B goes back, the wheel and pedals scroll, the paddles switch tabs."));
+        var ff = new Button { Text = "Fix Firefox for console mode", Width = 330 };
+        ff.Click += (_, _) =>
+        {
+            int n = FirefoxFix.Apply();
+            MessageBox.Show(this, n == 0 ? "No Firefox profile was found." :
+                $"Turned on accessibility in {n} Firefox profile(s). Close and reopen Firefox for it to take effect.", "WheelDesk");
+        };
+        p.Controls.Add(ff);
+        p.Controls.Add(L("Which buttons click", true));
+        _clicks.DropDownStyle = ComboBoxStyle.DropDownList; _clicks.Width = 330;
+        foreach (var l in Settings.ClickLayouts) _clicks.Items.Add(l.label);
+        p.Controls.Add(_clicks);
+        p.Controls.Add(L("Tuning", true));
+        var tune = new Button { Text = "Open tuning testpad…", Width = 330, Height = 36, Tag = "primary" };
+        tune.Click += (_, _) => _openTestpad();
+        p.Controls.Add(tune);
+        p.Controls.Add(L("Steering speed, acceleration, pedal speed/curve/dead zone and scroll speed are all tuned live in the testpad."));
+        _swap.Text = "Swap pedals (gas = pointer up, brake = pointer down)"; _swap.AutoSize = true;
+        _both.Text = "Press both pedals = centre pointer + flash"; _both.AutoSize = true;
+        p.Controls.Add(_swap); p.Controls.Add(_both);
+        p.Controls.Add(L("Behaviour", true));
+        _autoKb.Text = "Open the keyboard automatically in text boxes"; _autoKb.AutoSize = true;
+        _menu.Text = "Menu mode: D-pad / A / B navigate Start, search, Alt+Tab and menus"; _menu.AutoSize = true;
+        p.Controls.Add(_autoKb); p.Controls.Add(_menu);
         _nav.Text = "D-pad moves the keyboard highlight while it is open"; _nav.AutoSize = true;
         _fs.Text = "Pause automatically in full-screen games"; _fs.AutoSize = true;
         _autostart.Text = "Start WheelDesk with Windows"; _autostart.AutoSize = true;
@@ -141,26 +170,39 @@ public sealed class SettingsForm : Form
         p.Controls.Add(_apps);
 
         LoadOptions();
-        _mode.SelectedIndexChanged += (_, _) => { _s.WheelMode = _mode.SelectedIndex == 1 ? "Velocity" : "Delta"; Save(); };
-        _sens.ValueChanged += (_, _) => { _s.WheelSensitivity = _sens.Value / 2.0; _s.WheelVelocitySpeed = 300 * _sens.Value / 2.0; Save(); };
-        _pedal.ValueChanged += (_, _) => { _s.PedalSpeed = _pedal.Value * 100; Save(); };
-        _scroll.ValueChanged += (_, _) => { _s.ScrollSpeed = _scroll.Value; Save(); };
-        _nav.CheckedChanged += (_, _) => { _s.OskControllerNav = _nav.Checked; Save(); };
-        _fs.CheckedChanged += (_, _) => { _s.PauseInFullscreenGames = _fs.Checked; Save(); };
+        _swap.CheckedChanged += (_, _) => { if (!_loadingOpts) { _s.SwapPedals = _swap.Checked; Save(); } };
+        _layout.SelectedIndexChanged += (_, _) => { if (!_loadingOpts) { _s.PointerLayout = Settings.PointerLayouts[Math.Max(0, _layout.SelectedIndex)].id; Save(); } };
+        _both.CheckedChanged += (_, _) => { if (!_loadingOpts) { _s.BothPedalsCentre = _both.Checked; Save(); } };
+        _modeBox.SelectedIndexChanged += (_, _) => { if (!_loadingOpts) { _s.NavMode = _modeBox.SelectedIndex == 1 ? "Console" : "Mouse"; Save(); } };
+        _autoKb.CheckedChanged += (_, _) => { if (!_loadingOpts) { _s.AutoKeyboard = _autoKb.Checked; Save(); } };
+        _menu.CheckedChanged += (_, _) => { if (!_loadingOpts) { _s.MenuMode = _menu.Checked; Save(); } };
+        _clicks.SelectedIndexChanged += (_, _) =>
+        {
+            if (_loadingOpts) return;
+            _s.ApplyClickLayout(Settings.ClickLayouts[Math.Max(0, _clicks.SelectedIndex)].id);
+            Save(); FillGrid();
+        };
+        _nav.CheckedChanged += (_, _) => { if (_loadingOpts) return; _s.OskControllerNav = _nav.Checked; Save(); };
+        _fs.CheckedChanged += (_, _) => { if (_loadingOpts) return; _s.PauseInFullscreenGames = _fs.Checked; Save(); };
         _apps.Leave += (_, _) => { _s.PauseForApps = _apps.Text; Save(); };
-        _autostart.CheckedChanged += (_, _) => SetAutostart(_autostart.Checked);
+        _autostart.CheckedChanged += (_, _) => { if (!_loadingOpts) SetAutostart(_autostart.Checked); };
     }
 
     private void LoadOptions()
     {
-        _mode.SelectedIndex = _s.WheelMode == "Velocity" ? 1 : 0;
-        _sens.Value = (int)Math.Clamp(Math.Round(_s.WheelSensitivity * 2), 1, 20);
-        _pedal.Value = (int)Math.Clamp(_s.PedalSpeed / 100, 3, 40);
-        _scroll.Value = (int)Math.Clamp(_s.ScrollSpeed, 1, 15);
+        _loadingOpts = true;
+        _swap.Checked = _s.SwapPedals;
+        _layout.SelectedIndex = Math.Max(0, Array.FindIndex(Settings.PointerLayouts, l => l.id == _s.PointerLayout));
+        _clicks.SelectedIndex = Math.Max(0, Array.FindIndex(Settings.ClickLayouts, l => l.id == _s.ClickButtons));
+        _both.Checked = _s.BothPedalsCentre;
+        _autoKb.Checked = _s.AutoKeyboard;
+        _modeBox.SelectedIndex = _s.Console ? 1 : 0;
+        _menu.Checked = _s.MenuMode;
         _nav.Checked = _s.OskControllerNav;
         _fs.Checked = _s.PauseInFullscreenGames;
         _apps.Text = _s.PauseForApps;
         _autostart.Checked = IsAutostart();
+        _loadingOpts = false;
     }
 
     private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
@@ -191,8 +233,8 @@ public sealed class SettingsForm : Form
             int i = _grid.Rows.Add(def.Label, b.Input?.Describe() ?? "", Actions.IsCustom(b.Action) ? b.Keys : def.DefaultKeys);
             var row = _grid.Rows[i];
             row.Cells[2].ReadOnly = !Actions.IsCustom(b.Action);
-            if (!Actions.IsCustom(b.Action)) row.Cells[2].Style.ForeColor = Color.Gray;
-            if (def.Kind == ActionKind.Axis) row.Cells[0].Style.ForeColor = Color.DarkBlue;
+            if (!Actions.IsCustom(b.Action)) row.Cells[2].Style.ForeColor = Theme.Muted;
+            if (def.Kind == ActionKind.Axis) row.Cells[0].Style.ForeColor = Color.FromArgb(120, 190, 255);
         }
     }
 

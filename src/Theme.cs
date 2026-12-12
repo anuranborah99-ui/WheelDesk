@@ -1,0 +1,392 @@
+using System;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Runtime.InteropServices;
+using System.Windows.Forms;
+
+namespace WheelDesk;
+
+/// <summary>Dark, flat Windows 11 style for every WheelDesk window.</summary>
+public static class Theme
+{
+    public static readonly Color Bg = Color.FromArgb(24, 24, 28);
+    public static readonly Color Surface = Color.FromArgb(34, 34, 40);
+    public static readonly Color Surface2 = Color.FromArgb(44, 44, 52);
+    public static readonly Color Hover = Color.FromArgb(56, 56, 66);
+    public static readonly Color Border = Color.FromArgb(58, 58, 68);
+    public static readonly Color Text = Color.FromArgb(236, 236, 240);
+    public static readonly Color Muted = Color.FromArgb(150, 150, 162);
+    public static readonly Color Accent = Color.FromArgb(10, 132, 255);
+    public static readonly Color AccentHover = Color.FromArgb(52, 156, 255);
+    public static readonly Color Warn = Color.FromArgb(255, 99, 82);
+    public static readonly Color Good = Color.FromArgb(48, 209, 88);
+
+    public static Font Body => new("Segoe UI Variable Text", 10f);
+    public static Font Small => new("Segoe UI Variable Text", 9f);
+    public static Font Title => new("Segoe UI Variable Display", 18f, FontStyle.Bold);
+    public static Font Section => new("Segoe UI Variable Display", 11f, FontStyle.Bold);
+
+    [DllImport("dwmapi.dll")] private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
+
+    /// <summary>Dark title bar + rounded corners (Windows 11), dark caption colour.</summary>
+    public static void DarkTitleBar(Form f)
+    {
+        void Apply()
+        {
+            try
+            {
+                int on = 1;
+                DwmSetWindowAttribute(f.Handle, 20, ref on, 4);          // DWMWA_USE_IMMERSIVE_DARK_MODE
+                int round = 2;
+                DwmSetWindowAttribute(f.Handle, 33, ref round, 4);       // DWMWA_WINDOW_CORNER_PREFERENCE = round
+                int cap = ColorTranslator.ToWin32(Bg);
+                DwmSetWindowAttribute(f.Handle, 35, ref cap, 4);         // DWMWA_CAPTION_COLOR
+            }
+            catch { /* older Windows: ignore */ }
+        }
+        if (f.IsHandleCreated) Apply(); else f.HandleCreated += (_, _) => Apply();
+    }
+
+    /// <summary>Recursively styles a form and its controls.</summary>
+    public static void Apply(Control root)
+    {
+        if (root is Form f)
+        {
+            f.BackColor = Bg; f.ForeColor = Text; f.Font = Body;
+            DarkTitleBar(f);
+        }
+        foreach (Control c in root.Controls) Style(c);
+    }
+
+    private static void Style(Control c)
+    {
+        switch (c)
+        {
+            case Button b:
+                b.FlatStyle = FlatStyle.Flat;
+                b.FlatAppearance.BorderSize = 0;
+                bool primary = b.Tag as string == "primary";
+                b.BackColor = primary ? Accent : Surface2;
+                b.FlatAppearance.MouseOverBackColor = primary ? AccentHover : Hover;
+                b.FlatAppearance.MouseDownBackColor = primary ? Accent : Border;
+                b.ForeColor = Text;
+                b.Cursor = Cursors.Hand;
+                b.Height = Math.Max(b.Height, 34);
+                break;
+            case CheckBox cb:
+                cb.FlatStyle = FlatStyle.Flat;
+                cb.FlatAppearance.CheckedBackColor = Accent;
+                cb.FlatAppearance.BorderColor = Border;
+                cb.ForeColor = Text;
+                cb.Cursor = Cursors.Hand;
+                break;
+            case ComboBox co:
+                co.FlatStyle = FlatStyle.Flat;
+                co.BackColor = Surface2; co.ForeColor = Text;
+                break;
+            case TextBox t:
+                t.BackColor = Surface; t.ForeColor = Text; t.BorderStyle = BorderStyle.FixedSingle;
+                break;
+            case ListBox l:
+                l.BackColor = Surface; l.ForeColor = Text; l.BorderStyle = BorderStyle.None;
+                break;
+            case DataGridView g:
+                StyleGrid(g);
+                break;
+            case SplitContainer sc:
+                sc.BackColor = Border;
+                sc.Panel1.BackColor = Bg; sc.Panel2.BackColor = Bg;
+                break;
+            case Label lb:
+                if (lb.ForeColor == SystemColors.ControlText || lb.ForeColor == Color.Black) lb.ForeColor = Text;
+                break;
+        }
+        if (c is Panel or FlowLayoutPanel or TableLayoutPanel && c.BackColor == SystemColors.Control) c.BackColor = Bg;
+        foreach (Control child in c.Controls) Style(child);
+    }
+
+    public static void StyleGrid(DataGridView g)
+    {
+        g.BackgroundColor = Bg;
+        g.BorderStyle = BorderStyle.None;
+        g.GridColor = Border;
+        g.EnableHeadersVisualStyles = false;
+        g.CellBorderStyle = DataGridViewCellBorderStyle.SingleHorizontal;
+        g.ColumnHeadersBorderStyle = DataGridViewHeaderBorderStyle.None;
+        g.ColumnHeadersDefaultCellStyle.BackColor = Bg;
+        g.ColumnHeadersDefaultCellStyle.ForeColor = Muted;
+        g.ColumnHeadersDefaultCellStyle.SelectionBackColor = Bg;
+        g.ColumnHeadersDefaultCellStyle.Font = Small;
+        g.ColumnHeadersHeight = 34;
+        g.DefaultCellStyle.BackColor = Surface;
+        g.DefaultCellStyle.ForeColor = Text;
+        g.DefaultCellStyle.SelectionBackColor = Color.FromArgb(30, 64, 110);
+        g.DefaultCellStyle.SelectionForeColor = Text;
+        g.DefaultCellStyle.Padding = new Padding(6, 0, 6, 0);
+        g.AlternatingRowsDefaultCellStyle.BackColor = Color.FromArgb(30, 30, 36);
+        g.RowTemplate.Height = 34;
+        foreach (DataGridViewColumn col in g.Columns)
+            if (col is DataGridViewButtonColumn bc) bc.FlatStyle = FlatStyle.Flat;
+    }
+
+    public static Label Heading(string text) => new()
+    {
+        Text = text.ToUpperInvariant(), AutoSize = true, Font = new Font("Segoe UI Variable Text", 8.5f, FontStyle.Bold),
+        ForeColor = Muted, Margin = new Padding(0, 16, 0, 6)
+    };
+
+    /// <summary>Big title + subtitle header strip.</summary>
+    public static Panel Header(string title, string subtitle)
+    {
+        var p = new Panel { Dock = DockStyle.Top, Height = 78, BackColor = Bg, Padding = new Padding(20, 12, 20, 8) };
+        var sub = new Label { Text = subtitle, Dock = DockStyle.Top, AutoSize = false, Height = 22, ForeColor = Muted, Font = Body };
+        var t = new Label { Text = title, Dock = DockStyle.Top, AutoSize = false, Height = 38, ForeColor = Text, Font = Title };
+        p.Controls.Add(sub); p.Controls.Add(t);
+        return p;
+    }
+
+    public static ToolStripRenderer MenuRenderer => new ToolStripProfessionalRenderer(new DarkMenuColors()) { RoundedEdges = true };
+
+    private sealed class DarkMenuColors : ProfessionalColorTable
+    {
+        public override Color ToolStripDropDownBackground => Surface;
+        public override Color ImageMarginGradientBegin => Surface;
+        public override Color ImageMarginGradientMiddle => Surface;
+        public override Color ImageMarginGradientEnd => Surface;
+        public override Color MenuBorder => Border;
+        public override Color MenuItemBorder => Hover;
+        public override Color MenuItemSelected => Hover;
+        public override Color MenuItemSelectedGradientBegin => Hover;
+        public override Color MenuItemSelectedGradientEnd => Hover;
+        public override Color SeparatorDark => Border;
+        public override Color SeparatorLight => Border;
+    }
+}
+
+/// <summary>Flat slider with the label and value drawn inside the control. Drag, click, scroll or use arrow keys.</summary>
+public sealed class SleekSlider : Control
+{
+    private int _min, _max = 100, _value;
+    private bool _drag;
+    public Func<int, string> Format { get; set; } = v => v.ToString();
+    public event EventHandler? ValueChanged;
+
+    public SleekSlider()
+    {
+        SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.Selectable | ControlStyles.ResizeRedraw, true);
+        Height = 52; Width = 330; Cursor = Cursors.Hand; TabStop = true;
+        BackColor = Theme.Bg; ForeColor = Theme.Text; Font = Theme.Small;
+    }
+
+    public int Minimum { get => _min; set { _min = value; Value = _value; Invalidate(); } }
+    public int Maximum { get => _max; set { _max = value; Value = _value; Invalidate(); } }
+    public int Value
+    {
+        get => _value;
+        set
+        {
+            int v = Math.Clamp(value, _min, Math.Max(_min, _max));
+            if (v == _value) return;
+            _value = v; Invalidate(); ValueChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    private Rectangle Track => new(10, Height - 18, Width - 20, 6);
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.Clear(BackColor);
+        using var muted = new SolidBrush(Theme.Muted);
+        using var txt = new SolidBrush(Theme.Text);
+        g.DrawString(Text, Font, muted, 6, 4);
+        string val = Format(_value);
+        var vs = g.MeasureString(val, Font);
+        g.DrawString(val, Font, txt, Width - vs.Width - 6, 4);
+
+        var t = Track;
+        double frac = _max > _min ? (_value - _min) / (double)(_max - _min) : 0;
+        int fx = t.X + (int)(frac * t.Width);
+        using (var bg = new SolidBrush(Theme.Surface2)) FillRound(g, bg, t);
+        using (var fg = new SolidBrush(Focused ? Theme.AccentHover : Theme.Accent)) FillRound(g, fg, new Rectangle(t.X, t.Y, Math.Max(t.Height, fx - t.X), t.Height));
+        using var thumb = new SolidBrush(Color.White);
+        g.FillEllipse(thumb, fx - 8, t.Y + t.Height / 2 - 8, 16, 16);
+    }
+
+    private static void FillRound(Graphics g, Brush b, Rectangle r)
+    {
+        using var p = new GraphicsPath();
+        int d = r.Height;
+        p.AddArc(r.X, r.Y, d, d, 90, 180);
+        p.AddArc(r.Right - d, r.Y, d, d, 270, 180);
+        p.CloseFigure();
+        g.FillPath(b, p);
+    }
+
+    private void SetFromX(int x)
+    {
+        var t = Track;
+        double frac = Math.Clamp((x - t.X) / (double)t.Width, 0, 1);
+        Value = _min + (int)Math.Round(frac * (_max - _min));
+    }
+
+    protected override void OnMouseDown(MouseEventArgs e) { Focus(); _drag = true; SetFromX(e.X); }
+    protected override void OnMouseMove(MouseEventArgs e) { if (_drag) SetFromX(e.X); }
+    protected override void OnMouseUp(MouseEventArgs e) { _drag = false; }
+    protected override void OnMouseWheel(MouseEventArgs e) { Value += Math.Sign(e.Delta); }
+    protected override void OnGotFocus(EventArgs e) { Invalidate(); base.OnGotFocus(e); }
+    protected override void OnLostFocus(EventArgs e) { Invalidate(); base.OnLostFocus(e); }
+    protected override bool IsInputKey(Keys k) => k is Keys.Left or Keys.Right or Keys.Up or Keys.Down || base.IsInputKey(k);
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        if (e.KeyCode is Keys.Left or Keys.Down) Value--;
+        if (e.KeyCode is Keys.Right or Keys.Up) Value++;
+    }
+    protected override void OnTextChanged(EventArgs e) { Invalidate(); base.OnTextChanged(e); }
+}
+
+/// <summary>Click-through overlay that pulses rings around a screen point (used by "find pointer").</summary>
+public sealed class PointerFlash : Form
+{
+    private readonly System.Windows.Forms.Timer _t = new() { Interval = 16 };
+    private DateTime _start;
+    private const int Size_ = 260;
+    private const double Duration = 1.1;
+
+    public PointerFlash()
+    {
+        FormBorderStyle = FormBorderStyle.None;
+        ShowInTaskbar = false; TopMost = true;
+        StartPosition = FormStartPosition.Manual;
+        BackColor = Color.Magenta; TransparencyKey = Color.Magenta;
+        Size = new Size(Size_, Size_);
+        DoubleBuffered = true;
+        _t.Tick += (_, _) =>
+        {
+            if ((DateTime.Now - _start).TotalSeconds > Duration) { _t.Stop(); Hide(); }
+            else Invalidate();
+        };
+    }
+
+    protected override bool ShowWithoutActivation => true;
+    protected override CreateParams CreateParams
+    {
+        get
+        {
+            var cp = base.CreateParams;
+            cp.ExStyle |= Native.WS_EX_NOACTIVATE | Native.WS_EX_TOPMOST | Native.WS_EX_TOOLWINDOW | 0x20 /*TRANSPARENT*/ | 0x80000 /*LAYERED*/;
+            return cp;
+        }
+    }
+
+    public void FlashAt(Point p)
+    {
+        Location = new Point(p.X - Size_ / 2, p.Y - Size_ / 2);
+        _start = DateTime.Now;
+        if (!Visible) Show();
+        _t.Start();
+        Invalidate();
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        g.SmoothingMode = SmoothingMode.None; // keep edges crisp against the transparency key
+        double t = (DateTime.Now - _start).TotalSeconds;
+        int c = Size_ / 2;
+        for (int i = 0; i < 3; i++)
+        {
+            double k = (t - i * 0.22) / 0.6;
+            if (k < 0 || k > 1) continue;
+            int r = (int)(14 + k * (Size_ / 2 - 18));
+            using var pen = new Pen(i % 2 == 0 ? Theme.Accent : Color.FromArgb(255, 200, 0), (float)(7 * (1 - k) + 2));
+            g.DrawEllipse(pen, c - r, c - r, r * 2, r * 2);
+        }
+        bool on = ((int)(t * 8)) % 2 == 0;
+        if (on)
+        {
+            using var dot = new SolidBrush(Color.FromArgb(255, 200, 0));
+            g.FillEllipse(dot, c - 9, c - 9, 18, 18);
+        }
+    }
+}
+
+/// <summary>Big rounded badge in the middle of the screen, e.g. "Console mode".</summary>
+public sealed class Toast : Form
+{
+    private readonly System.Windows.Forms.Timer _t = new() { Interval = 1400 };
+    private string _title = "", _sub = "";
+
+    public Toast()
+    {
+        FormBorderStyle = FormBorderStyle.None;
+        ShowInTaskbar = false; TopMost = true;
+        StartPosition = FormStartPosition.Manual;
+        BackColor = Color.Magenta; TransparencyKey = Color.Magenta;
+        DoubleBuffered = true;
+        Size = new Size(520, 130);
+        _t.Tick += (_, _) => { _t.Stop(); Hide(); };
+    }
+
+    protected override bool ShowWithoutActivation => true;
+    protected override CreateParams CreateParams
+    {
+        get
+        {
+            var cp = base.CreateParams;
+            cp.ExStyle |= Native.WS_EX_NOACTIVATE | Native.WS_EX_TOPMOST | Native.WS_EX_TOOLWINDOW | 0x20 | 0x80000;
+            return cp;
+        }
+    }
+
+    public void Pop(string title, string sub, int ms = 1400)
+    {
+        _title = title; _sub = sub;
+        var scr = Screen.FromPoint(Cursor.Position).WorkingArea;
+        Location = new Point(scr.Left + (scr.Width - Width) / 2, scr.Top + (int)(scr.Height * 0.18));
+        _t.Stop(); _t.Interval = ms; _t.Start();
+        if (!Visible) Show();
+        Invalidate();
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        g.SmoothingMode = SmoothingMode.None;
+        using (var b = new SolidBrush(Color.FromArgb(28, 28, 34))) g.FillRectangle(b, 0, 0, Width, Height);
+        using (var p = new Pen(Theme.Accent, 3)) g.DrawRectangle(p, 1, 1, Width - 3, Height - 3);
+        g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+        using var f1 = new Font("Segoe UI Variable Display", 24f, FontStyle.Bold);
+        using var f2 = new Font("Segoe UI Variable Text", 11f);
+        using var sf = new StringFormat { Alignment = StringAlignment.Center };
+        using var t1 = new SolidBrush(Theme.Text);
+        using var t2 = new SolidBrush(Theme.Muted);
+        g.DrawString(_title, f1, t1, new RectangleF(0, 18, Width, 50), sf);
+        g.DrawString(_sub, f2, t2, new RectangleF(10, 74, Width - 20, 50), sf);
+    }
+}
+
+/// <summary>Turns on Firefox's accessibility (UI Automation) so console navigation can see web page elements.</summary>
+public static class FirefoxFix
+{
+    public static int Apply()
+    {
+        string root = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Mozilla", "Firefox", "Profiles");
+        if (!System.IO.Directory.Exists(root)) return 0;
+        int n = 0;
+        foreach (var dir in System.IO.Directory.GetDirectories(root))
+        {
+            if (!System.IO.File.Exists(System.IO.Path.Combine(dir, "prefs.js"))) continue;
+            string userJs = System.IO.Path.Combine(dir, "user.js");
+            var lines = System.IO.File.Exists(userJs) ? new System.Collections.Generic.List<string>(System.IO.File.ReadAllLines(userJs)) : new();
+            lines.RemoveAll(l => l.Contains("\"accessibility.force_disabled\"") || l.Contains("\"accessibility.uia.enable\""));
+            lines.Add("// added by WheelDesk: lets console navigation see web page buttons and links");
+            lines.Add("user_pref(\"accessibility.force_disabled\", 0);");
+            lines.Add("user_pref(\"accessibility.uia.enable\", 1);");
+            System.IO.File.WriteAllLines(userJs, lines);
+            n++;
+        }
+        return n;
+    }
+}

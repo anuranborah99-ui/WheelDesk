@@ -12,13 +12,14 @@ public sealed class DeviceState
 {
     public string Key = "";            // "VVVV:PPPP"
     public string Name = "";           // product string
+    public bool HasHat;                // wheel bases expose the wheel's D-pad as a hat; pedal boxes don't
     public readonly Dictionary<string, double> Axes = new();      // control id -> 0..1
     public readonly Dictionary<string, string> AxisNames = new(); // control id -> label
     public readonly HashSet<string> Pressed = new();               // button / hat-direction ids
 
     public DeviceState Clone()
     {
-        var d = new DeviceState { Key = Key, Name = Name };
+        var d = new DeviceState { Key = Key, Name = Name, HasHat = HasHat };
         foreach (var kv in Axes) d.Axes[kv.Key] = kv.Value;
         foreach (var kv in AxisNames) d.AxisNames[kv.Key] = kv.Value;
         foreach (var p in Pressed) d.Pressed.Add(p);
@@ -290,6 +291,7 @@ public sealed class HidInput : NativeWindow, IDisposable
                             Label = UsageName(page, (ushort)u) + (k > 0 ? $" #{k + 1}" : "")
                         };
                         dev.Values.Add(cap);
+                        if (hat) dev.State.HasHat = true;
                         if (!hat) dev.State.AxisNames[cap.Id] = cap.Label;
                     }
                 }

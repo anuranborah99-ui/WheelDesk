@@ -86,9 +86,16 @@ public sealed class OskForm : Form
             V("←", Keys.Left), V("↓", Keys.Down), V("→", Keys.Right), M("⇅", K.Move), M("Hide", K.Hide, 1.5f));
     }
 
+    /// <summary>Opens away from the pointer (the pointer is usually on the text box you're typing in).</summary>
     public void PlaceOnScreen()
     {
         var scr = Screen.FromPoint(Cursor.Position).WorkingArea;
+        _top = Cursor.Position.Y > scr.Top + scr.Height * 0.55;
+        Place(scr);
+    }
+
+    private void Place(Rectangle scr)
+    {
         int w = Math.Min(1200, (int)(scr.Width * 0.62));
         int h = (int)(w * 0.34) + Strip;
         Size = new Size(w, h);
@@ -126,7 +133,7 @@ public sealed class OskForm : Form
         g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
         using (var sf0 = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
         using (var stripBrush = new SolidBrush(Color.FromArgb(150, 150, 160)))
-            g.DrawString("WheelDesk keyboard  ·  drag here to move  ·  D-pad to move highlight", StripFont, stripBrush,
+            g.DrawString("D-pad move  ·  R type key  ·  X ⌫  ·  Y space  ·  A Enter + close  ·  B close  ·  drag here to move", StripFont, stripBrush,
                 new RectangleF(0, 0, ClientSize.Width, Strip), sf0);
 
         float fontSize = Math.Max(9, _rows[0][1].Rect.Height * 0.32f);
@@ -218,7 +225,7 @@ public sealed class OskForm : Form
             case K.Win: _win = !_win; break;
             case K.Caps: _caps = !_caps; break;
             case K.Hide: Hide(); break;
-            case K.Move: _top = !_top; PlaceOnScreen(); break;
+            case K.Move: _top = !_top; Place(Screen.FromControl(this).WorkingArea); break;
             case K.Vk: SendWithMods(new List<ushort> { k.Vk }); ClearOneShot(); break;
             case K.Char:
                 if (_ctrl || _alt || _win)
