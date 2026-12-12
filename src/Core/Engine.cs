@@ -22,6 +22,7 @@ public sealed class Engine : IDisposable
     public volatile bool LearningPaused;
     public volatile bool OskVisible;
     public bool AutoPaused { get; private set; }
+    public const string AdminReason = "an admin app";
     public string AutoPauseReason { get; private set; } = "";
     public bool Paused => UserPaused || AutoPaused || LearningPaused;
 
@@ -236,11 +237,12 @@ public sealed class Engine : IDisposable
 
         if (nowMs - _lastMenuCheck > 150) { _lastMenuCheck = nowMs; MenuActive = s.MenuMode && Foreground.IsMenuLike(); }
 
-        // auto pause check once a second
-        if (nowMs - _lastAutoCheck > 1000)
+        // auto pause check: 4 times a second (admin apps must be caught quickly), games once a second
+        if (nowMs - _lastAutoCheck > 250 || KeySender.Blocked)
         {
             _lastAutoCheck = nowMs;
-            CheckAutoPause(s);
+            CheckAutoPause(s, full: nowMs - _lastFullCheck > 1000);
+            if (nowMs - _lastFullCheck > 1000) _lastFullCheck = nowMs;
         }
 
         // the pause toggle works even while paused: hold its button for 1.5 s
@@ -596,11 +598,27 @@ public sealed class Engine : IDisposable
         foreach (var k in _heldKeys.Values) KeySender.ComboUp(k);
         _heldKeys.Clear();
         EndAltTab();
+        Nav?.Hide();
     }
 
-    private void CheckAutoPause(Settings s)
+    private long _lastFullCheck;
+    private bool _adminPaused;
+
+    private void CheckAutoPause(Settings s, bool full)
     {
         bool pause = false; string reason = "";
+        if (!full)
+        {
+            // quick check between full ones: only the admin-app state can change the result here
+            bool admin = Foreground.ForegroundIsElevated();
+            if (admin == _adminPaused && !KeySender.Blocked) return;
+        }
+        try
+        {
+            if (Foreground.ForegroundIsElevated()) { pause = true; reason = Engine.AdminReason; }
+        }
+        catch { }
+        if (!pause)
         try
         {
             if (s.PauseInFullscreenGames && Native.SHQueryUserNotificationState(out int st) == 0 && st == Native.QUNS_RUNNING_D3D_FULL_SCREEN)
@@ -619,6 +637,14 @@ public sealed class Engine : IDisposable
             }
         }
         catch { }
+        bool wasAdmin = _adminPaused;
+        _adminPaused = reason == AdminReason;
+        if (wasAdmin && !_adminPaused || (KeySender.Blocked && !_adminPaused))
+        {
+            // back in a normal app: undo anything Windows refused while the admin app was in front
+            KeySender.Blocked = false;
+            KeySender.ReleaseStuck();
+        }
         if (pause != AutoPaused || reason != AutoPauseReason)
         {
             AutoPaused = pause; AutoPauseReason = reason;

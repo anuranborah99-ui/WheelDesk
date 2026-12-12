@@ -114,8 +114,31 @@ public static class KeySender
         });
     }
 
+    /// <summary>
+    /// Set when Windows refused our input (an app running as administrator is in front: UIPI).
+    /// The engine pauses and, once a normal app is back in front, calls <see cref="ReleaseStuck"/>.
+    /// </summary>
+    public static volatile bool Blocked;
+
     private static void Send(params Native.INPUT[] inputs)
     {
-        if (inputs.Length > 0) Native.SendInput((uint)inputs.Length, inputs, InputSize);
+        if (inputs.Length == 0) return;
+        if (Native.SendInput((uint)inputs.Length, inputs, InputSize) == 0) Blocked = true;
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern short GetAsyncKeyState(int vk);
+
+    /// <summary>
+    /// Lets go of every modifier key and mouse button Windows still thinks is held. A release we sent while an
+    /// admin app was in front was thrown away, which leaves Alt / Ctrl / Win or a mouse button stuck down and
+    /// makes everything act strangely afterwards.
+    /// </summary>
+    public static void ReleaseStuck()
+    {
+        foreach (ushort vk in new ushort[] { 0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5, 0x5B, 0x5C }) // shifts, ctrls, alts, wins
+            if ((GetAsyncKeyState(vk) & 0x8000) != 0) KeyUp(vk);
+        if ((GetAsyncKeyState(0x01) & 0x8000) != 0) MouseFlags(Native.MOUSEEVENTF_LEFTUP);
+        if ((GetAsyncKeyState(0x02) & 0x8000) != 0) MouseFlags(Native.MOUSEEVENTF_RIGHTUP);
+        if ((GetAsyncKeyState(0x04) & 0x8000) != 0) MouseFlags(Native.MOUSEEVENTF_MIDDLEUP);
     }
 }

@@ -40,7 +40,7 @@ public sealed class TrayApp : ApplicationContext
         }
         UpdateTray();
     }
-    private bool _oskAuto;
+    private bool _oskAuto, _adminNoticeShown;
 
     /// <summary>Text box focused: open the keyboard. Focus moved elsewhere: close it again if it opened by itself.</summary>
     private void OnTextFocus(bool text, string exe)
@@ -121,6 +121,13 @@ public sealed class TrayApp : ApplicationContext
         _engine.OskNavigate += (dx, dy) => _osk.Navigate(dx, dy);
         _engine.OskPress += () => _osk.PressHighlighted();
         _engine.PauseStateChanged += UpdateTray;
+        _engine.PauseStateChanged += () =>
+        {
+            bool admin = _engine.AutoPaused && _engine.AutoPauseReason == Engine.AdminReason;
+            if (admin && !_adminNoticeShown)
+                _toast.Pop("Paused: this app runs as administrator", "Windows doesn't let normal apps control it. Switch away and WheelDesk carries on, or turn on Settings › General › Run as administrator.", 3200);
+            _adminNoticeShown = admin;
+        };
         _engine.Start();
         TrimSoon(8000);
         UpdateTray();
@@ -184,7 +191,7 @@ public sealed class TrayApp : ApplicationContext
     private void ShowSettings()
     {
         if (_settingsForm is { IsDisposed: false }) { _settingsForm.Activate(); return; }
-        _settingsForm = new SettingsForm(_hid, _engine, _settings, s => { _settings = s; _engine.Apply(s); }, ShowTestpad, ShowCheatSheet);
+        _settingsForm = new SettingsForm(_hid, _engine, _settings, s => { _settings = s; _engine.Apply(s); }, ShowTestpad, ShowCheatSheet, ExitThread);
         _settingsForm.FormClosed += (_, _) => TrimSoon();
         _settingsForm.Show();
         _settingsForm.Activate();

@@ -194,12 +194,15 @@ assign a **Pause / resume WheelDesk** button, or right-click the tray icon and c
 | A button does the wrong thing | Pit House may have renumbered it. **Settings › Learn** on that row. |
 | Console mode only does Tab / Shift+Tab | That app doesn't describe its buttons to Windows. For Firefox use **Fix Firefox**. |
 | Pointer drifts | Raise the dead zone in the testpad, or press gas + brake together to recentre. |
-| Can't control Task Manager | Run WheelDesk as administrator (see Limits). |
+| Controls stop in Task Manager or an installer | That app runs as administrator. Switch away, or run WheelDesk as administrator (Settings › General). |
 
 ## Limits
 
 - Windows doesn't let normal apps send input to apps running **as administrator** (Task Manager, some
-  installers). To control those, right-click WheelDesk.exe and choose **Run as administrator**.
+  installers). WheelDesk notices, pauses itself while such an app is in front, and carries on (with any stuck
+  keys released) as soon as you switch away. To control admin apps too, use **Settings › General ›
+  Restart as administrator now**, or **Start as administrator when I sign in** (a scheduled task, so there's no
+  UAC prompt at every start).
 - The Windows sign-in / lock screen can't be controlled by any app like this.
 - The built-in layout uses the button numbers from MOZA's official R3 diagram (1 A, 2 B, 3 Y, 4 X, 5-8 D-pad, 13/14 paddles, 19-25 left side, 32-38 right side). Pit House can renumber buttons; if it
   has, use Learn on the rows that are off.

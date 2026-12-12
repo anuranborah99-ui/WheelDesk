@@ -60,6 +60,42 @@ public static class Foreground
         return (_cachedExe, _cachedClass);
     }
 
+    public static readonly bool SelfElevated = Environment.IsPrivilegedProcess;
+
+    [DllImport("advapi32.dll", SetLastError = true)] private static extern bool OpenProcessToken(IntPtr process, uint access, out IntPtr token);
+    [DllImport("advapi32.dll", SetLastError = true)] private static extern bool GetTokenInformation(IntPtr token, int cls, out int info, int len, out int ret);
+    private static uint _elevPid;
+    private static bool _elevPidResult;
+
+    /// <summary>
+    /// True when the app in front runs as administrator (and we don't): Windows then blocks the input we send.
+    /// Checked by process, cached for the same process.
+    /// </summary>
+    public static bool ForegroundIsElevated()
+    {
+        if (SelfElevated) return false;
+        Native.GetWindowThreadProcessId(Native.GetForegroundWindow(), out uint pid);
+        if (pid == 0) return false;
+        if (pid == _elevPid) return _elevPidResult;
+        bool elevated = false;
+        IntPtr h = OpenProcess(0x1000 /*PROCESS_QUERY_LIMITED_INFORMATION*/, false, pid);
+        if (h != IntPtr.Zero)
+        {
+            try
+            {
+                if (OpenProcessToken(h, 0x0008 /*TOKEN_QUERY*/, out IntPtr tok))
+                {
+                    try { elevated = GetTokenInformation(tok, 20 /*TokenElevation*/, out int e, 4, out _) && e != 0; }
+                    finally { Native.CloseHandle(tok); }
+                }
+                else elevated = Marshal.GetLastWin32Error() == 5; // access denied: a higher-integrity process
+            }
+            finally { Native.CloseHandle(h); }
+        }
+        _elevPid = pid; _elevPidResult = elevated;
+        return elevated;
+    }
+
     /// <summary>Exe of the foreground window, without the cache (safe from any thread).</summary>
     public static string ForegroundExe()
     {

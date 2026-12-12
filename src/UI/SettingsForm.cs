@@ -18,7 +18,7 @@ public sealed class SettingsForm : Form
     private readonly Engine _engine;
     private Settings _s;
     private readonly Action<Settings> _replaceSettings;
-    private readonly Action _openTestpad, _openCheatSheet;
+    private readonly Action _openTestpad, _openCheatSheet, _exitApp;
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = 40 };
     private readonly NavRail _rail = new();
     private readonly Panel _host = new() { Dock = DockStyle.Fill };
@@ -26,10 +26,10 @@ public sealed class SettingsForm : Form
     private bool _loading;
     private int _tick;
 
-    public SettingsForm(HidInput hid, Engine engine, Settings s, Action<Settings> replaceSettings, Action openTestpad, Action openCheatSheet)
+    public SettingsForm(HidInput hid, Engine engine, Settings s, Action<Settings> replaceSettings, Action openTestpad, Action openCheatSheet, Action exitApp)
     {
         Theme.BeginForm(this);
-        _hid = hid; _engine = engine; _s = s; _replaceSettings = replaceSettings; _openTestpad = openTestpad; _openCheatSheet = openCheatSheet;
+        _hid = hid; _engine = engine; _s = s; _replaceSettings = replaceSettings; _openTestpad = openTestpad; _openCheatSheet = openCheatSheet; _exitApp = exitApp;
         Text = "WheelDesk";
         Size = new Size(1180, 840);
         MinimumSize = new Size(760, 560);
@@ -509,7 +509,8 @@ public sealed class SettingsForm : Form
     }
 
     // ---------- General ----------
-    private SwitchRow _autostart = null!, _menu = null!, _fs = null!;
+    private SwitchRow _autostart = null!, _menu = null!, _fs = null!, _adminTask = null!;
+    private bool? _taskKnown;
     private readonly TextBox _apps = new();
 
     private void BuildGeneral()
@@ -517,10 +518,40 @@ public sealed class SettingsForm : Form
         var p = NewPage("General", "Startup, menus and when WheelDesk steps aside for games.");
         var c1 = NewCard();
         _autostart = new SwitchRow { Text = "Start with Windows", Hint = "Runs quietly in the tray after you sign in." };
-        _autostart.CheckedChanged += (_, _) => { if (!_loading) SetAutostart(_autostart.Checked); };
+        _autostart.CheckedChanged += (_, _) =>
+        {
+            if (_loading) return;
+            SetAutostart(_autostart.Checked);
+            // one way of starting at sign-in at a time
+            if (_autostart.Checked && _adminTask.Checked && Elevation.SetTask(false)) { _taskKnown = false; _loading = true; _adminTask.Checked = false; _loading = false; }
+        };
         _menu = Switch("Game-style controls in menus", "In Start, search, Alt+Tab and right-click menus: D-pad moves, A selects, B goes back.", v => _s.MenuMode = v);
         c1.Controls.Add(_autostart); c1.Controls.Add(_menu);
         p.Controls.Add(c1);
+
+        var ca = NewCard();
+        ca.Controls.Add(M3.Section("Administrator"));
+        ca.Controls.Add(M3.Hint(Elevation.IsElevated
+            ? "WheelDesk is running as administrator, so it can control every app, including Task Manager and installers."
+            : "Windows doesn't let normal apps control apps that run as administrator (Task Manager, installers, some launchers). WheelDesk pauses itself in front of them. Run it as administrator to control those too."));
+        _adminTask = new SwitchRow { Text = "Start as administrator when I sign in", Hint = "Uses a Windows scheduled task, so there's no UAC prompt at every start. You approve it once now." };
+        _adminTask.CheckedChanged += (_, _) =>
+        {
+            if (_loading) return;
+            bool want = _adminTask.Checked;
+            bool ok = Elevation.SetTask(want);
+            if (ok) _taskKnown = want;
+            if (ok && want && IsAutostart()) { SetAutostart(false); _loading = true; _autostart.Checked = false; _loading = false; }
+            if (!ok) { _loading = true; _adminTask.Checked = !want; _loading = false; }
+        };
+        ca.Controls.Add(_adminTask);
+        if (!Elevation.IsElevated)
+        {
+            var restart = new PillButton { Text = "Restart as administrator now", Glyph = "\uE7EF", AutoSize = true };
+            restart.Click += (_, _) => { if (Elevation.RestartElevated()) _exitApp(); };
+            ca.Controls.Add(restart);
+        }
+        p.Controls.Add(ca);
 
         var c2 = NewCard();
         c2.Controls.Add(M3.Section("Games"));
@@ -575,6 +606,8 @@ public sealed class SettingsForm : Form
         _kbStart.Checked = _s.KeyboardInStartSearch;
         _kbNav.Checked = _s.OskControllerNav;
         _autostart.Checked = IsAutostart();
+        _taskKnown ??= Elevation.TaskInstalled();
+        _adminTask.Checked = _taskKnown.Value;
         _menu.Checked = _s.MenuMode;
         _fs.Checked = _s.PauseInFullscreenGames;
         _apps.Text = _s.PauseForApps;
