@@ -88,6 +88,8 @@ public sealed class TrayApp : ApplicationContext
         _nav = new Navigator(ui);
         _nav.HighlightChanged += r => _highlight.ShowAt(r);
         _engine.Nav = _nav;
+        _nav.Selected += () => _focus.CheckSoon();
+        _engine.Clicked += () => _focus.CheckSoon();
         _toast = new Toast();
         _engine.ModeChanged += ToggleMode;
         _nav.FellBackToTab += exe =>

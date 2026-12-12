@@ -119,13 +119,48 @@ public sealed class FocusWatcher : IDisposable
         catch { /* element vanished while we looked at it */ }
     }
 
-    private static bool IsEditableText(System.Windows.Automation.AutomationElement el, System.Windows.Automation.AutomationElement.AutomationElementInformation cur)
+    /// <summary>
+    /// True for anything you can type into: plain text boxes, and also search boxes that web pages and apps
+    /// mark as combo boxes (Google, YouTube, the Windows search box), and editable documents (contenteditable).
+    /// </summary>
+    public static bool IsEditableText(System.Windows.Automation.AutomationElement el, System.Windows.Automation.AutomationElement.AutomationElementInformation cur)
     {
-        if (cur.ControlType != System.Windows.Automation.ControlType.Edit) return false;
         if (!cur.IsEnabled) return false;
-        if (el.TryGetCurrentPattern(System.Windows.Automation.ValuePattern.Pattern, out var vp) &&
-            vp is System.Windows.Automation.ValuePattern v && v.Current.IsReadOnly) return false;
-        return true;
+        var ct = cur.ControlType;
+        bool writable = el.TryGetCurrentPattern(System.Windows.Automation.ValuePattern.Pattern, out var vp) &&
+                        vp is System.Windows.Automation.ValuePattern v && !v.Current.IsReadOnly;
+        bool readOnly = el.TryGetCurrentPattern(System.Windows.Automation.ValuePattern.Pattern, out var vp2) &&
+                        vp2 is System.Windows.Automation.ValuePattern v2 && v2.Current.IsReadOnly;
+        if (ct == System.Windows.Automation.ControlType.Edit) return !readOnly;
+        if (ct == System.Windows.Automation.ControlType.ComboBox) return writable;   // editable combo = search box
+        if (ct == System.Windows.Automation.ControlType.Document) return writable;   // editable documents only, not web pages
+        return false;
+    }
+
+    /// <summary>True when the element with keyboard focus (in another app) is something you can type into.</summary>
+    public bool FocusedIsText()
+    {
+        try
+        {
+            var f = System.Windows.Automation.AutomationElement.FocusedElement;
+            if (f == null) return false;
+            var cur = f.Current;
+            return cur.ProcessId != _ownPid && IsEditableText(f, cur);
+        }
+        catch { return false; }
+    }
+
+    /// <summary>
+    /// Re-checks focus shortly after a click or a console-mode select. Clicking a text box that already had
+    /// focus fires no focus event, so without this the keyboard wouldn't open.
+    /// </summary>
+    public void CheckSoon()
+    {
+        ThreadPool.QueueUserWorkItem(_ =>
+        {
+            Thread.Sleep(220);
+            if (FocusedIsText()) _onTextFocus(true);
+        });
     }
 
     public void Dispose()

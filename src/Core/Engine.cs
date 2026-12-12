@@ -34,6 +34,8 @@ public sealed class Engine : IDisposable
     public event Action? OpenTestpad;
     public event Action? HideKeyboard;
     public Navigator? Nav;
+    /// <summary>Raised on the UI thread after a left click from the wheel (used to re-check text focus).</summary>
+    public event Action? Clicked;
     private bool _menuOn;
     public event Action<int, int>? OskNavigate;
     public event Action? OskPress;
@@ -524,7 +526,7 @@ public sealed class Engine : IDisposable
     {
         switch (b.Action)
         {
-            case "LeftClick": KeySender.MouseFlags(Native.MOUSEEVENTF_LEFTUP); return;
+            case "LeftClick": KeySender.MouseFlags(Native.MOUSEEVENTF_LEFTUP); Post(() => Clicked?.Invoke()); return;
             case "RightClick": KeySender.MouseFlags(Native.MOUSEEVENTF_RIGHTUP); return;
             case "MiddleClick": KeySender.MouseFlags(Native.MOUSEEVENTF_MIDDLEUP); return;
         }

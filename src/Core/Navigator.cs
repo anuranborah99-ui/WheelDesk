@@ -28,6 +28,8 @@ public sealed class Navigator : IDisposable
     private DateTime _built = DateTime.MinValue;
     private volatile bool _dirty = true;
     public void MarkDirty() => _dirty = true;
+    /// <summary>Raised on the UI thread after A clicked the highlighted item.</summary>
+    public event Action? Selected;
     /// <summary>Raised (UI thread) when an app exposes no elements and Tab navigation is used instead; arg = exe name.</summary>
     public event Action<string>? FellBackToTab;
     private IntPtr _warnedHwnd;
@@ -142,6 +144,7 @@ public sealed class Navigator : IDisposable
         KeySender.MouseFlags(Native.MOUSEEVENTF_LEFTDOWN);
         KeySender.MouseFlags(Native.MOUSEEVENTF_LEFTUP);
         _dirty = true;
+        _ui.Post(_ => Selected?.Invoke(), null);
     }
 
     private static ushort ArrowVk(int dx, int dy) => dx > 0 ? (ushort)0x27 : dx < 0 ? (ushort)0x25 : dy > 0 ? (ushort)0x28 : (ushort)0x26;
@@ -152,8 +155,7 @@ public sealed class Navigator : IDisposable
         try
         {
             var f = AutomationElement.FocusedElement;
-            if (f == null || f.Current.ControlType != ControlType.Edit) return false;
-            return !(f.TryGetCurrentPattern(ValuePattern.Pattern, out var vp) && vp is ValuePattern v && v.Current.IsReadOnly);
+            return f != null && FocusWatcher.IsEditableText(f, f.Current);
         }
         catch { return false; }
     }
