@@ -74,6 +74,8 @@ public static class MozaR3Preset
         // keyboard open: Xbox-style controls
         s.Get("OskEnter").Input = Btn(1, "A (keyboard open)");
         s.Get("OskExit").Input = Btn(2, "B (keyboard open)");
+        s.Get("OskSuggestUp").Input = Btn(13, "Left paddle (keyboard open)");
+        s.Get("OskSuggestDown").Input = Btn(14, "Right paddle (keyboard open)");
         s.Get("OskBackspace").Input = Btn(4, "X (keyboard open)");
         s.Get("OskSpace").Input = Btn(3, "Y (keyboard open)");
         s.Get("OskPress").Input = Btn(35, "R (keyboard open)");

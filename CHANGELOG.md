@@ -8,6 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Added
 - **Installer.** `WheelDesk-Setup.exe` installs for your account (no admin prompt), adds a Start menu entry, an optional desktop shortcut and an optional start at sign-in, and appears in Installed apps for a clean uninstall. The portable exe is still available.
 - **Starting a new copy replaces the running one.** Run a newer WheelDesk.exe and the old one closes by itself.
+- **Pick suggestions while typing.** With the keyboard open, the left and right paddles move up and down through the suggestions under the text box (address bar, search). A picks one.
 - **Hold START to open WheelDesk.** Hold for 1.5 s to bring the WheelDesk window to the front, or hold again to close it. A tap still switches modes.
 
 ### Changed

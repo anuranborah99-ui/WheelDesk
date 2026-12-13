@@ -25,6 +25,8 @@ public static class ActionHelp
         ["KeyboardToggle"] = "Opens or closes the on-screen keyboard yourself, anywhere.",
         ["OskPress"] = "While the keyboard is open: types the highlighted key.",
         ["OskEnter"] = "While the keyboard is open: presses Enter and closes the keyboard.",
+        ["OskSuggestUp"] = "While the keyboard is open: moves up through the suggestions under the text box (address bar, search). A picks one.",
+        ["OskSuggestDown"] = "While the keyboard is open: moves down through the suggestions under the text box (address bar, search). A picks one.",
         ["OskExit"] = "While the keyboard is open: leaves the text box and closes the keyboard.",
         ["OskBackspace"] = "While the keyboard is open: deletes the character before the cursor.",
         ["OskSpace"] = "While the keyboard is open: types a space.",

@@ -53,8 +53,8 @@ Built for hands at 9 and 3. Fingers on the paddles, thumbs on the buttons.
 | Gas / brake | Pointer ↓ / ↑ | | Scroll ↓ / ↑ |
 | Gas + brake | Centre pointer | | |
 | Clutch | Scroll | | |
-| Right paddle | Left click | | Next app |
-| Left paddle | Right click | | Previous app |
+| Right paddle | Left click | Next suggestion | Next app |
+| Left paddle | Right click | Previous suggestion | Previous app |
 | A | Enter | Enter + close | Select |
 | B | Esc | Leave + close | Back |
 | X | Show desktop | Backspace | |

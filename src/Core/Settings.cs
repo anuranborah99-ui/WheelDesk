@@ -177,6 +177,9 @@ public sealed class Settings
                     var open = s.Get("OpenApp");
                     if (open.Input == null && !s.Bindings.Any(b => b.Action == "MappingToggle" && b.Input?.Control == "B9.36"))
                         open.Input = MozaR3Preset.Btn(36, "START (hold 1.5 s)");
+                    // while typing, the paddles step through suggestions (address bar, search)
+                    if (s.Get("OskSuggestUp").Input == null) s.Get("OskSuggestUp").Input = MozaR3Preset.Btn(13, "Left paddle (keyboard open)");
+                    if (s.Get("OskSuggestDown").Input == null) s.Get("OskSuggestDown").Input = MozaR3Preset.Btn(14, "Right paddle (keyboard open)");
                     s.Version = 8;
                 }
                 if (s != null && s.Version >= CurrentVersion) { s.EnsureAllActions(); return s; }
