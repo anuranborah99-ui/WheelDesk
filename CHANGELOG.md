@@ -67,9 +67,40 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Tuning testpad with live meters, per-pedal tuning and a target test that suggests settings.
 - Automatic pause in full-screen games and listed sim racing titles.
 
+## [0.2.0-beta] - 2026-12-12
+
+Pre-release. The last preview build before 1.0.0.
+
+### Added
+- Ready-made MOZA R3 layout using the wheel's own buttons, so no mapping is needed.
+- Mouse mode with three ways to move the pointer: wheel and pedals, D-pad, or hybrid. The D-pad pointer starts slow and ramps up.
+- Console mode: the D-pad jumps between buttons and links using UI Automation, with A to select and B to go back.
+- On-screen keyboard opens by itself in text boxes. A enters and closes it, B leaves the box.
+- Game-style D-pad, A and B controls in Start, search, Alt+Tab and menus.
+- X shows the desktop, Y opens Alt+Tab, BOX opens Start.
+- Per-pedal speed, curve and dead zone. Pressing both pedals centres the pointer and flashes it.
+- Option to use A and B (or B and A) as the click buttons.
+- Option to swap the pedals.
+- Tuning testpad with live meters and a target test that suggests settings.
+- Dark interface, a controls cheat sheet, and a Firefox accessibility fix for Console mode.
+
+## [0.1.0-beta] - 2026-12-12
+
+Pre-release. The first preview build.
+
+### Added
+- Tray app that reads the wheel, pedals and buttons in the background with Raw Input.
+- The wheel moves the pointer like a knob, and the pedals move it up and down.
+- Clicks, scrolling, Alt+Tab, arrow keys and custom key combos.
+- On-screen keyboard that never steals focus.
+- Settings window with Quick setup: press each control to assign it.
+- Automatic pause in full-screen games.
+
 [1.2.1]: https://github.com/anuranborah99-ui/WheelDesk/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/anuranborah99-ui/WheelDesk/compare/v1.1.2...v1.2.0
 [1.1.2]: https://github.com/anuranborah99-ui/WheelDesk/compare/v1.1.1...v1.1.2
 [1.1.1]: https://github.com/anuranborah99-ui/WheelDesk/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/anuranborah99-ui/WheelDesk/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/anuranborah99-ui/WheelDesk/releases/tag/v1.0.0
+[0.2.0-beta]: https://github.com/anuranborah99-ui/WheelDesk/compare/v0.1.0-beta...v0.2.0-beta
+[0.1.0-beta]: https://github.com/anuranborah99-ui/WheelDesk/releases/tag/v0.1.0-beta

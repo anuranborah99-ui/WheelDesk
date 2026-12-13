@@ -10,13 +10,17 @@ on:
         description: Rebuild every existing release (exe, zip, checksums) and refresh its notes from CHANGELOG.md
         type: boolean
         default: false
+      betas:
+        description: Publish the pre-1.0 beta builds from the beta-history branch as pre-releases
+        type: boolean
+        default: false
 
 permissions:
   contents: write
 
 jobs:
   build:
-    if: ${{ !inputs.backfill }}
+    if: ${{ !inputs.backfill && !inputs.betas }}
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -98,4 +102,50 @@ jobs:
             Get-ChildItem $d -File | ForEach-Object { "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)" } |
               Set-Content "$d/SHA256SUMS.txt" -Encoding ascii
             gh release upload $tag "$d/WheelDesk.exe" "$d/WheelDesk-win-x64.zip" "$d/SHA256SUMS.txt" --clobber
+          }
+
+  # Manual: the preview builds made before 1.0.0, kept on the beta-history branch, published as pre-releases.
+  betas:
+    if: ${{ inputs.betas }}
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Build and publish the betas
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          git fetch origin beta-history
+          $betas = @(
+            @{ Ver = '0.1.0-beta'; Rev = 'origin/beta-history~1' },
+            @{ Ver = '0.2.0-beta'; Rev = 'origin/beta-history' }
+          )
+          foreach ($b in $betas) {
+            $ver = $b.Ver; $tag = "v$ver"
+            $sha = git rev-parse $b.Rev
+            Write-Host "== $tag at $sha"
+            git worktree add "wt-$ver" $sha
+            dotnet publish "wt-$ver/src/WheelDesk.csproj" -c Release -o "out-$ver" "-p:Version=$ver"
+            if ($LASTEXITCODE -ne 0) { throw "build of $tag failed" }
+            $d = "dist-$ver"; New-Item -ItemType Directory -Force $d | Out-Null
+            Copy-Item "out-$ver/WheelDesk.exe" $d/
+            Compress-Archive -Path "out-$ver/WheelDesk.exe", "wt-$ver/README.md", "LICENSE" -DestinationPath "$d/WheelDesk-win-x64.zip"
+            Get-ChildItem $d -File | ForEach-Object { "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)" } |
+              Set-Content "$d/SHA256SUMS.txt" -Encoding ascii
+            ./.github/scripts/release-notes.ps1 -Version $ver -Out "notes-$ver.md"
+            gh release view $tag 2>$null
+            if ($LASTEXITCODE -eq 0) {
+              gh release edit $tag --title "WheelDesk $ver" --notes-file "notes-$ver.md" --prerelease
+              gh release upload $tag "$d/WheelDesk.exe" "$d/WheelDesk-win-x64.zip" "$d/SHA256SUMS.txt" --clobber
+            } else {
+              gh release create $tag "$d/WheelDesk.exe" "$d/WheelDesk-win-x64.zip" "$d/SHA256SUMS.txt" `
+                --target $sha --title "WheelDesk $ver" --notes-file "notes-$ver.md" --prerelease --latest=false
+            }
           }
