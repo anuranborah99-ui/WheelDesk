@@ -23,14 +23,17 @@ internal static class Program
         }
         ApplicationConfiguration.Initialize();
         Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
-        Application.ThreadException += (_, e) =>
-            MessageBox.Show("WheelDesk hit an error:\n\n" + e.Exception.Message, "WheelDesk", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        // errors in windows are logged and the app carries on; no message box that would pile up
+        Application.ThreadException += (_, e) => Log.Error("Window error", e.Exception);
+        AppDomain.CurrentDomain.UnhandledException += (_, e) => { Log.Error("Crash", e.ExceptionObject as Exception); Log.Flush(); };
+        System.Threading.Tasks.TaskScheduler.UnobservedTaskException += (_, e) => { Log.Error("Background task error", e.Exception); e.SetObserved(); };
         try
         {
             Application.Run(new TrayApp(startHidden: args.Contains("--tray") || args.Contains("--restart")));
         }
         catch (Exception ex)
         {
+            Log.Error("Could not start", ex); Log.Flush();
             MessageBox.Show("WheelDesk could not start:\n\n" + ex, "WheelDesk", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
     }

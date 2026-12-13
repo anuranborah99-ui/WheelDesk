@@ -32,7 +32,7 @@ public sealed class DeviceState
 /// Works in the background (RIDEV_INPUTSINK), needs no drivers beyond what Windows already uses,
 /// and has no 32-button / 6-axis limit like the old WinMM joystick API.
 /// </summary>
-public sealed class HidInput : NativeWindow, IDisposable
+public sealed class HidInput : IDisposable
 {
     private sealed class ValueCap
     {
@@ -48,6 +48,7 @@ public sealed class HidInput : NativeWindow, IDisposable
         public List<(ushort page, ushort link, int max)> ButtonPages = new();
         public List<ValueCap> Values = new();
         public DeviceState State = new();
+        public long Reports, LastMs;
     }
 
     private readonly Dictionary<IntPtr, Dev> _devs = new();
@@ -57,11 +58,36 @@ public sealed class HidInput : NativeWindow, IDisposable
     /// <summary>Signalled on every report: lets the engine sleep while the wheel is untouched.</summary>
     public readonly System.Threading.AutoResetEvent InputArrived = new(false);
     private readonly object _lock = new();
-    private byte[] _buf = new byte[4096];
+    [ThreadStatic] private static byte[]? _buf; // per raw input thread (a restart starts a new one)
 
     private const int WM_APP_QUIT = 0x8000 + 0x51;
+    private const int WM_APP_PING = 0x8000 + 0x52;
     [DllImport("user32.dll")] private static extern bool PostMessage(IntPtr hWnd, int msg, IntPtr w, IntPtr l);
-    private readonly System.Threading.Thread _thread;
+
+    /// <summary>The hidden window that receives WM_INPUT, on its own thread with its own message loop.</summary>
+    private sealed class RawWindow : NativeWindow
+    {
+        private readonly HidInput _owner;
+        public RawWindow(HidInput owner) { _owner = owner; }
+        protected override void WndProc(ref Message m)
+        {
+            if (m.Msg == WM_APP_QUIT) { DestroyHandle(); Application.ExitThread(); return; }
+            if (m.Msg == WM_APP_PING) { System.Threading.Interlocked.Exchange(ref _owner._pong, (long)m.WParam); return; }
+            _owner.OnMessage(ref m);
+            base.WndProc(ref m);
+        }
+    }
+
+    private volatile RawWindow? _win;
+    private System.Threading.Thread? _thread;
+    private long _pong, _ping;
+    private int _generation;
+    /// <summary>Raw input reports received since start (all devices).</summary>
+    public long Reports => System.Threading.Interlocked.Read(ref _reports);
+    private long _reports;
+    private long _lastReportMs = Environment.TickCount64;
+    /// <summary>Milliseconds since the last report from any controller.</summary>
+    public long MsSinceReport => Environment.TickCount64 - System.Threading.Interlocked.Read(ref _lastReportMs);
 
     /// <summary>
     /// Raw Input is received on its own thread with its own message loop. If it ran on the UI thread,
@@ -69,33 +95,96 @@ public sealed class HidInput : NativeWindow, IDisposable
     /// dialog, heavy painting) would stop wheel input: a held paddle would never be released and every
     /// button would go dead.
     /// </summary>
-    public HidInput()
+    public HidInput() { StartThread(); }
+
+    private void StartThread()
     {
         Exception? error = null;
+        int gen = ++_generation;
         using var ready = new System.Threading.ManualResetEventSlim();
-        _thread = new System.Threading.Thread(() =>
+        var t = new System.Threading.Thread(() =>
         {
+            var win = new RawWindow(this);
             try
             {
-                CreateHandle(new CreateParams { Caption = "WheelDeskRawInput" });
+                win.CreateHandle(new CreateParams { Caption = "WheelDeskRawInput" });
                 var rid = new[]
                 {
-                    new Native.RAWINPUTDEVICE { usUsagePage = 1, usUsage = 4, dwFlags = Native.RIDEV_INPUTSINK | Native.RIDEV_DEVNOTIFY, hwndTarget = Handle },
-                    new Native.RAWINPUTDEVICE { usUsagePage = 1, usUsage = 5, dwFlags = Native.RIDEV_INPUTSINK | Native.RIDEV_DEVNOTIFY, hwndTarget = Handle },
-                    new Native.RAWINPUTDEVICE { usUsagePage = 1, usUsage = 8, dwFlags = Native.RIDEV_INPUTSINK | Native.RIDEV_DEVNOTIFY, hwndTarget = Handle },
+                    new Native.RAWINPUTDEVICE { usUsagePage = 1, usUsage = 4, dwFlags = Native.RIDEV_INPUTSINK | Native.RIDEV_DEVNOTIFY, hwndTarget = win.Handle },
+                    new Native.RAWINPUTDEVICE { usUsagePage = 1, usUsage = 5, dwFlags = Native.RIDEV_INPUTSINK | Native.RIDEV_DEVNOTIFY, hwndTarget = win.Handle },
+                    new Native.RAWINPUTDEVICE { usUsagePage = 1, usUsage = 8, dwFlags = Native.RIDEV_INPUTSINK | Native.RIDEV_DEVNOTIFY, hwndTarget = win.Handle },
                 };
                 if (!Native.RegisterRawInputDevices(rid, (uint)rid.Length, (uint)Marshal.SizeOf<Native.RAWINPUTDEVICE>()))
                     throw new InvalidOperationException("RegisterRawInputDevices failed: " + Marshal.GetLastWin32Error());
+                _win = win;
             }
             catch (Exception ex) { error = ex; ready.Set(); return; }
             ready.Set();
-            Application.Run();   // message loop for this thread only
+            Log.Info($"Raw input listening (thread {gen})");
+            try { Application.Run(); }   // message loop for this thread only
+            catch (Exception ex) { Log.Error("Raw input thread stopped", ex); }
         })
-        { IsBackground = true, Name = "WheelDesk raw input", Priority = System.Threading.ThreadPriority.AboveNormal };
-        _thread.SetApartmentState(System.Threading.ApartmentState.STA);
-        _thread.Start();
+        { IsBackground = true, Name = "WheelDesk raw input " + gen, Priority = System.Threading.ThreadPriority.AboveNormal };
+        t.SetApartmentState(System.Threading.ApartmentState.STA);
+        t.Start();
         ready.Wait();
         if (error != null) throw error;
+        _thread = t;
+    }
+
+    /// <summary>
+    /// Health check, called about once a second by the watchdog. Returns false (and logs) when the
+    /// raw input thread hasn't answered the previous ping for a few seconds.
+    /// </summary>
+    public bool Ping(out long lagMs)
+    {
+        long now = Environment.TickCount64;
+        long sent = System.Threading.Interlocked.Read(ref _ping), got = System.Threading.Interlocked.Read(ref _pong);
+        lagMs = sent != 0 && got < sent ? now - sent : 0;
+        if (got >= sent || sent == 0)
+        {
+            System.Threading.Interlocked.Exchange(ref _ping, now);
+            var w = _win;
+            if (w != null && w.Handle != IntPtr.Zero && !PostMessage(w.Handle, WM_APP_PING, (IntPtr)now, IntPtr.Zero))
+                Log.Throttled("ping", "WARN ", "Could not post to the raw input window: " + Marshal.GetLastWin32Error());
+        }
+        return lagMs < 3000;
+    }
+
+    /// <summary>Forget the outstanding ping (after the PC wakes from sleep).</summary>
+    public void ResetPing() { System.Threading.Interlocked.Exchange(ref _ping, 0); System.Threading.Interlocked.Exchange(ref _pong, 0); }
+
+    /// <summary>
+    /// Starts a fresh raw input thread and window. Registering again moves Windows' raw input delivery
+    /// for this process to the new window, so a stuck old thread no longer matters.
+    /// </summary>
+    public void Restart(string why)
+    {
+        Log.Warn("Restarting raw input: " + why);
+        var old = _win;
+        try
+        {
+            StartThread();
+            System.Threading.Interlocked.Exchange(ref _ping, 0);
+            System.Threading.Interlocked.Exchange(ref _pong, 0);
+            lock (_lock) { foreach (var d in _devs.Values) { d.State.Pressed.Clear(); } _version++; } // nothing stays held
+            InputArrived.Set();
+            if (old != null && old.Handle != IntPtr.Zero) PostMessage(old.Handle, WM_APP_QUIT, IntPtr.Zero, IntPtr.Zero);
+        }
+        catch (Exception ex) { Log.Error("Raw input restart failed", ex); }
+    }
+
+    /// <summary>One line per controller for logs and the diagnostic report.</summary>
+    public string Describe()
+    {
+        lock (_lock)
+        {
+            if (_devs.Count == 0) return "  (no controllers seen yet)";
+            return string.Join(Environment.NewLine, _devs.Values.Select(d =>
+                $"  {d.State.Key} \"{d.State.Name}\" {(Filter == null || Filter(d.State.Key) ? "used" : "ignored")}, reports {d.Reports}, " +
+                $"last {(d.LastMs == 0 ? "never" : (Environment.TickCount64 - d.LastMs) + " ms ago")}, axes {d.Values.Count(v => !v.IsHat)}, " +
+                $"button pages {d.ButtonPages.Count}, hat {d.State.HasHat}, held [{string.Join(" ", d.State.Pressed)}]"));
+        }
     }
 
     /// <summary>Which controllers count (by "VVVV:PPPP"). Others are still listed in Settings but drive nothing.</summary>
@@ -126,23 +215,23 @@ public sealed class HidInput : NativeWindow, IDisposable
         }
     }
 
-    protected override void WndProc(ref Message m)
+    private void OnMessage(ref Message m)
     {
-        if (m.Msg == WM_APP_QUIT)
-        {
-            DestroyHandle();
-            Application.ExitThread();
-            return;
-        }
         if (m.Msg == Native.WM_INPUT)
         {
-            try { HandleInput(m.LParam); } catch { /* never let a bad report kill the app */ }
+            try { HandleInput(m.LParam); }
+            catch (Exception ex) { Log.Throttled("report", "ERROR", "Bad raw input report: " + ex.Message); } // never let a bad report kill the app
         }
-        else if (m.Msg == Native.WM_INPUT_DEVICE_CHANGE && (int)m.WParam == Native.GIDC_REMOVAL)
+        else if (m.Msg == Native.WM_INPUT_DEVICE_CHANGE)
         {
-            lock (_lock) { _devs.Remove(m.LParam); _version++; }
+            if ((int)m.WParam == Native.GIDC_REMOVAL)
+            {
+                Dev? gone;
+                lock (_lock) { _devs.Remove(m.LParam, out gone); _version++; }
+                Log.Info(gone != null ? $"Controller unplugged: {gone.State.Key} \"{gone.State.Name}\" after {gone.Reports} reports" : "A controller was unplugged");
+            }
+            else Log.Info("A controller was plugged in");
         }
-        base.WndProc(ref m);
     }
 
     private void HandleInput(IntPtr hRaw)
@@ -151,11 +240,12 @@ public sealed class HidInput : NativeWindow, IDisposable
         uint size = 0;
         Native.GetRawInputData(hRaw, Native.RID_INPUT, null, ref size, hdr);
         if (size == 0) return;
-        if (_buf.Length < size) _buf = new byte[size * 2];
+        if (_buf == null || _buf.Length < size) _buf = new byte[Math.Max(4096, size * 2)];
         if (Native.GetRawInputData(hRaw, Native.RID_INPUT, _buf, ref size, hdr) != size) return;
 
         uint type = BitConverter.ToUInt32(_buf, 0);
         if (type != Native.RIM_TYPEHID) return;
+        Counted();
         IntPtr hDevice = IntPtr.Size == 8 ? (IntPtr)BitConverter.ToInt64(_buf, 8) : (IntPtr)BitConverter.ToInt32(_buf, 8);
 
         Dev? dev;
@@ -163,8 +253,10 @@ public sealed class HidInput : NativeWindow, IDisposable
         if (dev == null)
         {
             dev = Describe(hDevice);
-            if (dev == null) return;
+            if (dev == null) { Log.Throttled("describe" + hDevice, "WARN ", "Could not read the description of a controller"); return; }
             lock (_lock) _devs[hDevice] = dev;
+            Log.Info($"Controller found: {dev.State.Key} \"{dev.State.Name}\", {(Filter == null || Filter(dev.State.Key) ? "used" : "ignored (not a MOZA device)")}, " +
+                     $"{dev.Values.Count(v => !v.IsHat)} axes, {dev.ButtonPages.Count} button pages, hat {dev.State.HasHat}");
         }
 
         int off = (int)hdr;
@@ -246,9 +338,12 @@ public sealed class HidInput : NativeWindow, IDisposable
             foreach (var h in hats) s.Pressed.Add(h);
             foreach (var kv in axes) s.Axes[kv.Key] = kv.Value;
             _version++;
+            dev.Reports++; dev.LastMs = Environment.TickCount64;
         }
         InputArrived.Set();
     }
+
+    private void Counted() { System.Threading.Interlocked.Increment(ref _reports); System.Threading.Interlocked.Exchange(ref _lastReportMs, Environment.TickCount64); }
 
     private static Dev? Describe(IntPtr hDevice)
     {
@@ -401,7 +496,8 @@ public sealed class HidInput : NativeWindow, IDisposable
 
     public void Dispose()
     {
-        if (Handle != IntPtr.Zero) PostMessage(Handle, WM_APP_QUIT, IntPtr.Zero, IntPtr.Zero);
-        _thread.Join(500);
+        var w = _win;
+        if (w != null && w.Handle != IntPtr.Zero) PostMessage(w.Handle, WM_APP_QUIT, IntPtr.Zero, IntPtr.Zero);
+        _thread?.Join(500);
     }
 }

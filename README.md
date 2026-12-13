@@ -24,6 +24,7 @@ What's new: [CHANGELOG](CHANGELOG.md).
 - **Menu control everywhere.** Start, search, Alt+Tab and right-click menus follow the D-pad, A and B.
 - **R3 only.** Listens to MOZA devices. Other joysticks and gamepads are ignored.
 - **Game aware.** Pauses in full-screen games and sim titles.
+- **Self-repairing.** A watchdog restarts any stuck part and logs why.
 - **Light.** Near-zero CPU when idle. Instant wake.
 - **Any display.** Per-monitor scaling, from laptop to 4K TV.
 
@@ -108,7 +109,7 @@ Right-click the tray icon › **Settings**.
 | Mouse | Pointer source, click buttons, pedals, testpad. |
 | Console | Paddle behaviour, Firefox fix. |
 | Keyboard | When it opens. Keys while it's open. |
-| General | Startup, games, administrator, reset. |
+| General | Startup, games, administrator, logs, reset. |
 | Devices | Controllers WheelDesk listens to. Live input. |
 
 **Tuning testpad.** Live meters, every slider, and a 15-target test that suggests settings.
@@ -133,6 +134,9 @@ Right-click the tray icon › **Settings**.
 | Console mode only tabs | The app hides its controls. Firefox: use **Fix Firefox**. |
 | Pointer drifts | Raise the dead zone. Gas + brake recentres. |
 | Stops in Task Manager | Admin apps block input. **Settings › General › Run as administrator**. |
+| Anything else | Tray icon › **Export logs to Desktop**. Share the zip in an issue. |
+
+**Logs** live in `%LOCALAPPDATA%\WheelDesk\logs`. One file per day, kept 14 days. Nothing leaves your PC.
 
 ## Limits
 

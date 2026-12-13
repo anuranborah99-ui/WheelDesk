@@ -18,8 +18,11 @@ namespace WheelDesk;
 /// </summary>
 public sealed class Navigator : IDisposable
 {
-    private readonly BlockingCollection<Action> _q = new();
-    private readonly Thread _worker;
+    private BlockingCollection<Action> _q = new();
+    private Thread _worker = null!;
+    private long _busySince; // TickCount64 when the current job started, 0 = idle
+    /// <summary>How long the current UI Automation job has been running (0 when idle).</summary>
+    public long BusyMs { get { long b = Interlocked.Read(ref _busySince); return b == 0 ? 0 : Environment.TickCount64 - b; } }
     private readonly SynchronizationContext _ui;
     private readonly int _ownPid = Environment.ProcessId;
 
@@ -43,23 +46,57 @@ public sealed class Navigator : IDisposable
     public Navigator(SynchronizationContext ui)
     {
         _ui = ui;
-        _worker = new Thread(() => { foreach (var a in _q.GetConsumingEnumerable()) { try { a(); } catch { } } })
-        { IsBackground = true, Name = "WheelDesk navigator" };
+        StartWorker();
+    }
+
+    private int _gen;
+    private void StartWorker()
+    {
+        var q = _q;
+        int gen = ++_gen;
+        _worker = new Thread(() =>
+        {
+            foreach (var a in q.GetConsumingEnumerable())
+            {
+                Interlocked.Exchange(ref _busySince, Environment.TickCount64);
+                try { a(); }
+                catch (Exception ex) { Log.Throttled("nav", "WARN ", "Console navigation: " + ex.Message); }
+                finally { if (gen == _gen) Interlocked.Exchange(ref _busySince, 0); }
+            }
+        })
+        { IsBackground = true, Name = "WheelDesk navigator " + gen };
         _worker.SetApartmentState(ApartmentState.MTA);
         _worker.Start();
+    }
+
+    /// <summary>
+    /// The app in front stopped answering UI Automation and the worker is stuck inside it. Abandon that
+    /// worker (it ends by itself if the app ever answers) and start a fresh one so the D-pad works again.
+    /// </summary>
+    public void Reset(string why)
+    {
+        Log.Warn("Console navigation restarted: " + why);
+        var old = _q;
+        _q = new BlockingCollection<Action>();
+        Interlocked.Exchange(ref _busySince, 0);
+        _dirty = true;
+        StartWorker();
+        old.CompleteAdding();
+        Hide();
     }
 
     public void Move(int dx, int dy)
     {
         // drop stale queued moves if the app is slow, so holding the D-pad never builds a backlog
         if (_q.Count > 2) return;
-        _q.Add(() => DoMove(dx, dy));
+        Enqueue(() => DoMove(dx, dy));
     }
 
-    public void Select() => _q.Add(DoSelect);
+    public void Select() => Enqueue(DoSelect);
+    private void Enqueue(Action a) { try { _q.Add(a); } catch (InvalidOperationException) { } }
     /// <summary>Show the highlight on the focused / nearest element without moving.</summary>
-    public void Begin() => _q.Add(() => DoMove(0, 0));
-    public void Invalidate() => _q.Add(() => _dirty = true);
+    public void Begin() => Enqueue(() => DoMove(0, 0));
+    public void Invalidate() => Enqueue(() => _dirty = true);
 
     public void Hide()
     {

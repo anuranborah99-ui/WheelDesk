@@ -43,6 +43,8 @@ public sealed class Engine : IDisposable
     public event Action<int, int>? OskNavigate;
     public event Action? OskPress;
     public event Action? PauseStateChanged;
+    /// <summary>The pause button on the wheel was held (UI shows a notice).</summary>
+    public event Action? UserPauseToggled;
 
     // per-action runtime state
     private readonly Dictionary<string, bool> _down = new();
@@ -77,13 +79,69 @@ public sealed class Engine : IDisposable
     public void Start()
     {
         _running = true;
-        _thread = new Thread(Loop) { IsBackground = true, Name = "WheelDesk engine", Priority = ThreadPriority.AboveNormal };
+        StartLoop();
+    }
+
+    private int _gen;
+    /// <summary>Environment.TickCount64 at the last loop pass; the watchdog compares it with now.</summary>
+    public long LoopMs = Environment.TickCount64;
+    public long Loops;
+    /// <summary>What the loop is doing right now (shown in the log when it stalls).</summary>
+    public volatile string Step = "starting";
+
+    private void StartLoop()
+    {
+        int gen = ++_gen;
+        Interlocked.Exchange(ref LoopMs, Environment.TickCount64);
+        _thread = new Thread(() => Loop(gen)) { IsBackground = true, Name = "WheelDesk engine " + gen, Priority = ThreadPriority.AboveNormal };
         _thread.Start();
+    }
+
+    /// <summary>
+    /// The loop is stuck inside a Windows call. Start a new loop thread; the old one quits as soon as
+    /// that call returns. Everything held is released first.
+    /// </summary>
+    public void RestartLoop(string why)
+    {
+        Log.Warn($"Restarting the input loop: {why}");
+        try { KeySender.ReleaseStuck(); } catch { }
+        _heldKeys.Clear(); _down.Clear(); _altTabActive = false;
+        StartLoop();
+    }
+
+    // ----- background jobs that can block (switching apps talks to other apps' windows) -----
+    private System.Collections.Concurrent.BlockingCollection<Action> _jobs = new();
+    private long _jobSince;
+    public long JobBusyMs { get { long b = Interlocked.Read(ref _jobSince); return b == 0 ? 0 : Environment.TickCount64 - b; } }
+    private int _jobGen;
+    private void StartJobs()
+    {
+        var q = _jobs; int gen = ++_jobGen;
+        new Thread(() =>
+        {
+            foreach (var a in q.GetConsumingEnumerable())
+            {
+                Interlocked.Exchange(ref _jobSince, Environment.TickCount64);
+                try { a(); } catch (Exception ex) { Log.Throttled("job", "WARN ", "Background job failed: " + ex.Message); }
+                finally { if (gen == _jobGen) Interlocked.Exchange(ref _jobSince, 0); }
+            }
+        }) { IsBackground = true, Name = "WheelDesk jobs " + gen }.Start();
+    }
+    private void RunJob(Action a)
+    {
+        if (_jobGen == 0) StartJobs();
+        try { if (_jobs.Count < 4) _jobs.Add(a); } catch (InvalidOperationException) { }
+    }
+    /// <summary>A job is stuck in an app that stopped answering: start a fresh job thread.</summary>
+    public void ResetJobs(string why)
+    {
+        Log.Warn("Background jobs restarted: " + why);
+        var old = _jobs; _jobs = new(); Interlocked.Exchange(ref _jobSince, 0); StartJobs(); old.CompleteAdding();
     }
 
     private void Post(Action a) => _ui.Post(_ => a(), null);
 
-    private void Loop()
+    private void Loop(int gen)
     {
         Native.timeBeginPeriod(1);
         // Windows 11 ignores timeBeginPeriod for apps with no visible window (like a tray app), which
@@ -95,8 +153,11 @@ public sealed class Engine : IDisposable
         long seen = -1;
         try
         {
-            while (_running)
+            while (_running && gen == _gen)
             {
+                Interlocked.Exchange(ref LoopMs, Environment.TickCount64);
+                Interlocked.Increment(ref Loops);
+                Step = "waiting";
                 // Idle: nothing pressed, nothing moving, no new reports for a second. Sleep until the wheel
                 // sends something (or 100 ms pass for the housekeeping checks) instead of ticking 250 times a second.
                 bool idle = _clock.ElapsedMilliseconds - _lastActiveMs > 1000 && !_altTabActive && _heldKeys.Count == 0;
@@ -116,6 +177,7 @@ public sealed class Engine : IDisposable
                 last = now;
                 try
                 {
+                    Step = "reading input";
                     long v = _hid.Version;
                     if (v != seen)
                     {
@@ -128,10 +190,17 @@ public sealed class Engine : IDisposable
                             if (d.Pressed.Count > 0) { _lastActiveMs = _clock.ElapsedMilliseconds; break; } // held D-pad keeps moving
                     Tick(devices, dt);
                 }
-                catch (Exception ex) { Debug.WriteLine(ex); }
+                catch (Exception ex) { Log.Throttled("tick:" + ex.GetType().Name + ex.TargetSite?.Name, "ERROR", "Input loop error at '" + Step + "': " + ex); }
             }
         }
-        finally { if (timer != IntPtr.Zero) Native.CloseHandle(timer); Native.timeEndPeriod(1); ReleaseAll(); }
+        catch (Exception ex) { Log.Error("Input loop crashed", ex); }
+        finally
+        {
+            if (timer != IntPtr.Zero) Native.CloseHandle(timer);
+            Native.timeEndPeriod(1);
+            if (gen == _gen) ReleaseAll();
+            else Log.Info($"Old input loop {gen} ended");
+        }
     }
 
     // ---------- input lookup ----------
@@ -202,7 +271,12 @@ public sealed class Engine : IDisposable
                     rest = v < 0.2 ? 0 : v > 0.8 ? 1 : double.NaN;
                     _autoRest[key] = rest;
                 }
-                if (double.IsNaN(rest)) continue;
+                if (double.IsNaN(rest))
+                {
+                    // read mid-travel at first sight (pressed, or a glitch while plugging in): learn it once it rests
+                    if (v < 0.03 || v > 0.97) { rest = v < 0.5 ? 0 : 1; _autoRest[key] = rest; Log.Info($"Pedal axis {ctl} on {d.Key} now resting at {rest}"); }
+                    else continue;
+                }
                 double p = Math.Abs(v - rest);
                 if (p > 0.3 && !_pedalLock.Values.Contains((d.Key, ctl)))
                 {
@@ -235,12 +309,19 @@ public sealed class Engine : IDisposable
         var s = _settings;
         long nowMs = _clock.ElapsedMilliseconds;
 
-        if (nowMs - _lastMenuCheck > 150) { _lastMenuCheck = nowMs; MenuActive = s.MenuMode && Foreground.IsMenuLike(); }
+        if (nowMs - _lastMenuCheck > 150)
+        {
+            _lastMenuCheck = nowMs; Step = "checking for menus";
+            bool m = s.MenuMode && Foreground.IsMenuLike();
+            if (m != MenuActive) Log.Trace(m ? "menu opened (" + Foreground.Info().exe + ")" : "menu closed");
+            MenuActive = m;
+        }
 
         // auto pause check: 4 times a second (admin apps must be caught quickly), games once a second
         if (nowMs - _lastAutoCheck > 250 || KeySender.Blocked)
         {
             _lastAutoCheck = nowMs;
+            Step = "checking for games and admin apps";
             CheckAutoPause(s, full: nowMs - _lastFullCheck > 1000);
             if (nowMs - _lastFullCheck > 1000) _lastFullCheck = nowMs;
         }
@@ -253,6 +334,8 @@ public sealed class Engine : IDisposable
         {
             _toggleSince = -1; // fire once per hold
             UserPaused = !UserPaused;
+            Log.Info(UserPaused ? "Paused by holding the pause button" : "Resumed by holding the pause button");
+            Post(() => UserPauseToggled?.Invoke());
             Post(() => PauseStateChanged?.Invoke());
         }
         _down["MappingToggle"] = toggleDown;
@@ -277,6 +360,7 @@ public sealed class Engine : IDisposable
 
         double mx = 0, my = 0, scroll = 0; // pixels / wheel units for this tick
 
+        Step = "moving the pointer";
         // ----- steering -----
         var wheelRef = s.Get("PointerX").Input;
         var wheelRaw = AxisRaw(devs, wheelRef);
@@ -385,6 +469,7 @@ public sealed class Engine : IDisposable
             KeySender.Scroll(amt);
         }
 
+        Step = "buttons";
         // ----- buttons -----
         // Context layers: while the on-screen keyboard is open "Osk*" actions win over others on the same button;
         // in menus (Start, search, Alt+Tab, right-click menus) "Menu*" actions win. E.g. A = left click normally,
@@ -476,6 +561,8 @@ public sealed class Engine : IDisposable
     /// <returns>true when the press was fully handled by a context action (alt-tab / keyboard).</returns>
     private bool OnPress(Binding b, ActionDef def)
     {
+        Log.Trace($"press {b.Input?.Control} -> {b.Action}");
+        Step = "action " + b.Action;
         if (OskNav(b.Action, out int nx, out int ny)) { Post(() => OskNavigate?.Invoke(nx, ny)); return true; }
 
         // steering the Alt+Tab switcher: D-pad moves, A picks, B cancels
@@ -498,9 +585,13 @@ public sealed class Engine : IDisposable
             case "ConNextApp":
             {
                 Nav?.Hide();
-                string? title = AppSwitcher.Step(b.Action == "ConNextApp" ? 1 : -1);
-                if (title != null) Post(() => AppSwitched?.Invoke(title));
-                Nav?.Invalidate();
+                int dir = b.Action == "ConNextApp" ? 1 : -1;
+                RunJob(() =>
+                {
+                    string? title = AppSwitcher.Step(dir);
+                    if (title != null) Post(() => AppSwitched?.Invoke(title));
+                    Nav?.Invalidate();
+                });
                 return true;
             }
             case "ModeToggle":
@@ -556,6 +647,7 @@ public sealed class Engine : IDisposable
 
     private void OnRelease(Binding b)
     {
+        Log.Trace($"release {b.Input?.Control} -> {b.Action}");
         switch (b.Action)
         {
             case "LeftClick": KeySender.MouseFlags(Native.MOUSEEVENTF_LEFTUP); Post(() => Clicked?.Invoke()); return;
@@ -642,15 +734,23 @@ public sealed class Engine : IDisposable
         if (wasAdmin && !_adminPaused || (KeySender.Blocked && !_adminPaused))
         {
             // back in a normal app: undo anything Windows refused while the admin app was in front
+            if (KeySender.Blocked) Log.Info("Windows refused input (admin app, lock screen or UAC prompt); released any stuck keys");
             KeySender.Blocked = false;
             KeySender.ReleaseStuck();
         }
         if (pause != AutoPaused || reason != AutoPauseReason)
         {
+            Log.Info(pause ? $"Paused automatically: {reason} (foreground {Foreground.ForegroundExe()})" : $"Resumed (was paused for {AutoPauseReason})");
             AutoPaused = pause; AutoPauseReason = reason;
             Post(() => PauseStateChanged?.Invoke());
         }
     }
+
+    /// <summary>State summary for logs and the diagnostic report.</summary>
+    public string Describe() =>
+        $"mode {_settings.NavMode}, layout {_settings.PointerLayout}, paused: user {UserPaused}, auto {AutoPaused} ({AutoPauseReason}), learning {LearningPaused}; " +
+        $"keyboard {(OskVisible ? "open" : "closed")}, menu {MenuActive}, alt-tab {_altTabActive}, held keys {_heldKeys.Count}, step '{Step}', " +
+        $"loop {Environment.TickCount64 - Interlocked.Read(ref LoopMs)} ms ago, loops {Interlocked.Read(ref Loops)}, input blocked {KeySender.Blocked}";
 
     public void Dispose()
     {

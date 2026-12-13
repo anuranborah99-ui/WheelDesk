@@ -22,6 +22,8 @@ public sealed class TrayApp : ApplicationContext
     private readonly Navigator _nav;
     private readonly NavHighlight _highlight;
     private readonly Toast _toast;
+    private readonly Watchdog _watchdog;
+    public static TrayApp? Instance { get; private set; }
 
     private void ToggleMode()
     {
@@ -66,7 +68,11 @@ public sealed class TrayApp : ApplicationContext
 
     public TrayApp(bool startHidden)
     {
+        Instance = this;
         _settings = Settings.Load();
+        Log.Verbose = _settings.VerboseLogging;
+        Log.Info($"WheelDesk {Application.ProductVersion} starting on {Environment.OSVersion.VersionString}, administrator {Foreground.SelfElevated}, " +
+                 $"mode {_settings.NavMode}, layout {_settings.PointerLayout}, settings v{_settings.Version}");
         _osk = new OskForm(); // first control: installs the WinForms sync context
         _hid = new HidInput { Filter = key => _settings.Accepts(key) };
         _engine = new Engine(_hid, _settings, SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext());
@@ -84,6 +90,7 @@ public sealed class TrayApp : ApplicationContext
         menu.Items.Add("Switch Console / Mouse mode", null, (_, _) => ToggleMode());
         menu.Items.Add(_pauseItem);
         menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add("Export logs to Desktop…", null, (_, _) => ExportLogs());
         menu.Items.Add("Exit", null, (_, _) => ExitThread());
 
         _tray = new NotifyIcon { Icon = _iconOn, Visible = true, Text = "WheelDesk", ContextMenuStrip = menu };
@@ -128,7 +135,20 @@ public sealed class TrayApp : ApplicationContext
                 _toast.Pop("Paused: this app runs as administrator", "Windows doesn't let normal apps control it. Switch away and WheelDesk carries on, or turn on Settings › General › Run as administrator.", 3200);
             _adminNoticeShown = admin;
         };
+        _engine.UserPauseToggled += () =>
+            _toast.Pop(_engine.UserPaused ? "WheelDesk paused" : "WheelDesk resumed",
+                       _engine.UserPaused ? "Hold MENU for 1.5 s to resume." : "Your wheel controls the PC again.", 2200);
+        bool gameNotice = false;
+        _engine.PauseStateChanged += () =>
+        {
+            bool game = _engine.AutoPaused && _engine.AutoPauseReason != Engine.AdminReason;
+            if (game && !gameNotice)
+                _toast.Pop("Paused for " + _engine.AutoPauseReason, "WheelDesk carries on when you leave it. Turn this off in Settings › General › Games.", 2600);
+            gameNotice = game;
+        };
         _engine.Start();
+        _watchdog = new Watchdog(_hid, _engine, _nav, ui, () => _settings);
+        _watchdog.Recovered += text => _toast.Pop("Fixed itself", text + " Details are in the log.", 2600);
         TrimSoon(8000);
         UpdateTray();
 
@@ -159,6 +179,22 @@ public sealed class TrayApp : ApplicationContext
             try { SetProcessWorkingSetSize(System.Diagnostics.Process.GetCurrentProcess().Handle, (IntPtr)(-1), (IntPtr)(-1)); } catch { }
         };
         t.Start();
+    }
+
+    /// <summary>Zips logs, settings and a diagnostic report onto the Desktop and shows it in Explorer.</summary>
+    public void ExportLogs()
+    {
+        try
+        {
+            string zip = Log.Export(_watchdog.Report());
+            System.Diagnostics.Process.Start("explorer.exe", $"/select,\"{zip}\"");
+            _toast.Pop("Logs saved to your Desktop", System.IO.Path.GetFileName(zip) + "  ·  share this file", 3200);
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Export failed", ex);
+            MessageBox.Show("Couldn't save the logs: " + ex.Message + "\n\nThey are in " + Log.Dir, "WheelDesk");
+        }
     }
 
     private void ToggleKeyboard()
@@ -209,6 +245,8 @@ public sealed class TrayApp : ApplicationContext
 
     protected override void ExitThreadCore()
     {
+        Log.Info("WheelDesk exiting");
+        _watchdog.Dispose();
         _focus.Dispose();
         _nav.Dispose();
         _engine.Dispose();
@@ -216,6 +254,7 @@ public sealed class TrayApp : ApplicationContext
         _tray.Dispose();
         _osk.Close();
         _hid.Dispose();
+        Log.Flush(800);
         base.ExitThreadCore();
     }
 

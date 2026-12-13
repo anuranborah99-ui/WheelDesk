@@ -118,6 +118,8 @@ public sealed class Settings
     public const string MozaVendor = "346E";
     /// <summary>Other controllers ("VVVV:PPPP") the user switched on in Settings › Devices.</summary>
     public List<string> AllowedDevices { get; set; } = new();
+    /// <summary>Log every button press and check (for tracking down a problem).</summary>
+    public bool VerboseLogging { get; set; }
     /// <summary>Controllers the user switched off (including MOZA ones).</summary>
     public List<string> BlockedDevices { get; set; } = new();
 

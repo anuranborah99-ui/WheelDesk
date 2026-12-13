@@ -512,7 +512,7 @@ public sealed class SettingsForm : Form
     }
 
     // ---------- General ----------
-    private SwitchRow _autostart = null!, _menu = null!, _fs = null!, _adminTask = null!;
+    private SwitchRow _autostart = null!, _menu = null!, _fs = null!, _adminTask = null!, _verbose = null!;
     private bool? _taskKnown;
     private readonly TextBox _apps = new();
 
@@ -567,6 +567,18 @@ public sealed class SettingsForm : Form
         c2.Controls.Add(_apps);
         p.Controls.Add(c2);
 
+        var cl = NewCard();
+        cl.Controls.Add(M3.Section("Logs"));
+        cl.Controls.Add(M3.Hint("If something stops working, export the logs and share the zip. They stay on this PC until you share them: no typed text is recorded, only buttons, pauses and errors."));
+        var export = new PillButton { Text = "Export logs to Desktop", Glyph = "\uE896", Style = PillButton.Kind.Filled, AutoSize = true };
+        export.Click += (_, _) => TrayApp.Instance?.ExportLogs();
+        var open = new PillButton { Text = "Open log folder", Glyph = "\uE838", Style = PillButton.Kind.Outlined, AutoSize = true };
+        open.Click += (_, _) => { try { System.IO.Directory.CreateDirectory(Log.Dir); System.Diagnostics.Process.Start("explorer.exe", Log.Dir); } catch { } };
+        cl.Controls.Add(export); cl.Controls.Add(open);
+        _verbose = Switch("Detailed logging", "Also records every button press. Turn on while tracking down a problem, then off again.", v => { _s.VerboseLogging = v; Log.Verbose = v; });
+        cl.Controls.Add(_verbose);
+        p.Controls.Add(cl);
+
         var c3 = NewCard();
         c3.Controls.Add(M3.Section("Reset"));
         c3.Controls.Add(M3.Hint("Go back to the built-in MOZA R3 layout and default speeds."));
@@ -620,6 +632,7 @@ public sealed class SettingsForm : Form
         _adminTask.Checked = _taskKnown.Value;
         _menu.Checked = _s.MenuMode;
         _fs.Checked = _s.PauseInFullscreenGames;
+        _verbose.Checked = _s.VerboseLogging;
         _apps.Text = _s.PauseForApps;
         _loading = false;
         UpdateStatus();

@@ -3,6 +3,20 @@
 All notable changes to WheelDesk are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.3.0] - 2026-12-13
+
+### Added
+- **Logs.** WheelDesk keeps daily log files on your PC (`%LOCALAPPDATA%\WheelDesk\logs`, 14 days). They record controllers, pauses, restarts and errors. No typed text.
+- **Export logs to Desktop** from the tray menu or **Settings › General › Logs**. One zip with logs, settings and a diagnostic report.
+- **Detailed logging** switch that also records every button press.
+- **Self-repair.** A watchdog checks wheel input, the pointer loop and console navigation every second. A stuck part is logged and restarted, and a notice says so.
+- Notices when WheelDesk pauses: holding MENU, or a full-screen game.
+
+### Fixed
+- The pointer could stop when an app in front stopped responding. App switching with the paddles now runs off the pointer loop.
+- A pedal read mid-travel at start-up could stay dead until restart. It now recovers once released.
+- Errors no longer open message boxes that pile up. They go to the log.
+
 ## [1.2.2] - 2026-12-13
 
 ### Fixed
@@ -104,6 +118,7 @@ Pre-release. The first preview build.
 - Settings window with Quick setup: press each control to assign it.
 - Automatic pause in full-screen games.
 
+[1.3.0]: https://github.com/anuranborah99-ui/WheelDesk/compare/v1.2.2...v1.3.0
 [1.2.2]: https://github.com/anuranborah99-ui/WheelDesk/compare/v1.2.1...v1.2.2
 [1.2.1]: https://github.com/anuranborah99-ui/WheelDesk/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/anuranborah99-ui/WheelDesk/compare/v1.1.2...v1.2.0
