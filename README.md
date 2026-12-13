@@ -141,22 +141,17 @@ Right-click the tray icon and choose **Settings**. It's a Material You style win
 
 ## How it works
 
-<p align="center"><img src="docs/architecture.png" alt="Exploded axonometric diagram of WheelDesk's eight software layers" width="900"></p>
+<p align="center"><img src="docs/architecture.png" alt="How WheelDesk works, from the wheel to the screen" width="900"></p>
 
-The drawing shows WheelDesk as a stack of eight layers, like an exploded building model. Wheel input enters at the bottom and moves up (green arrows). Your settings feed down into the engine (purple arrow).
+Read the picture from the bottom up. The example on the right follows one press of **A** while a search box is selected.
 
-| Layer | What happens there |
-|---|---|
-| **1 · Hardware** | The MOZA R3 base, wheel and pedals, in PC mode, connected over USB. Windows sees a standard HID game controller, so no extra driver is needed. |
-| **2 · Windows Raw Input** | WheelDesk registers for joystick, gamepad and multi-axis devices with `RIDEV_INPUTSINK`. Reports arrive in the background, whatever app is in front. They are read on a dedicated thread with its own message loop, so nothing in the UI can block them. `HidP_GetUsages` and `HidP_GetUsageValue` decode every button, axis and the D-pad hat, with no 32-button limit. |
-| **3 · Device state** | Each controller has one state: its axes (0 to 1), pressed buttons (`B9.n`) and hat directions (`H1.39.0.U/R/D/L`). A version counter goes up on every report, so the engine only copies the state when something actually changed. |
-| **4 · Context awareness** | WheelDesk watches which app is in front, follows keyboard focus with UI Automation (to open the keyboard in text boxes), pauses for full-screen games and listed sim titles, and notices apps running as administrator. Windows blocks input to those, so WheelDesk pauses and releases any stuck keys. |
-| **5 · Mapping engine** | A 250 Hz loop turns wheel, pedal and button input into actions. It applies curves, dead zones and pedal auto-detection. Context layers decide who gets each button, in this order: keyboard open, menus and Alt+Tab, Console mode, Mouse mode. When nothing is touched, the loop sleeps and wakes on the next report. |
-| **6 · Output** | `SendInput` moves the pointer, clicks, drags, scrolls and sends keys and shortcuts. In Console mode, the AppSwitcher brings the previous or next app to the front directly. |
-| **7 · Overlays** | The on-screen keyboard, the Console-mode highlight, toasts and the pointer flash. They are click-through windows with per-pixel alpha that never take focus, so typing goes straight into your app. |
-| **8 · Settings and tray** | The Material You settings window (pick a button, then choose its action), cheat sheet, tuning testpad and tray menu. Changes save to `%APPDATA%\WheelDesk\settings.json` and take effect immediately. |
-
-The layer schedule at the bottom of the drawing lists the source files for each layer and the thread it runs on.
+1. **Your wheel and pedals.** Plugged in over USB and in PC mode. Nothing else to set up.
+2. **WheelDesk listens.** It hears every turn, pedal and button, even while another app is in front.
+3. **It checks what's on screen:** which app is in front, whether you're in a text box, whether a game or an admin app is running.
+4. **It decides what to do.** If the keyboard is open, typing buttons win. If Start, a menu or Alt+Tab is open, menu buttons win. Otherwise your mode decides: Console mode jumps between items, Mouse mode moves the pointer.
+5. **It acts as mouse and keyboard.** It moves the pointer, clicks, scrolls, types and switches apps, and Windows treats it like the real thing.
+6. **You see the result.** The on-screen keyboard, the Console-mode highlight and short notices appear on top of your apps.
+7. **Your settings** feed into step 4. Pick a button, choose what it does, and it works straight away.
 
 ## Display scaling
 
