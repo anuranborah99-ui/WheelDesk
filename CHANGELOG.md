@@ -1,0 +1,75 @@
+# Changelog
+
+All notable changes to WheelDesk are documented here.
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
+
+## [1.2.1] - 2026-12-12
+
+### Fixed
+- Controls no longer stop working after switching to an app that runs as administrator. Windows blocks input from normal apps to elevated ones, which could leave Alt, Ctrl, Win or a mouse button logically held down. WheelDesk now detects elevated apps, pauses while one is in front, and releases any stuck keys and buttons when a normal app returns.
+
+### Added
+- **Settings › General › Administrator:** restart WheelDesk as administrator, or start it elevated at sign-in through a scheduled task with highest privileges (one UAC approval, no prompt at each start).
+- A notice explains why WheelDesk paused in front of an administrator app.
+
+## [1.2.0] - 2026-12-12
+
+### Added
+- Redesigned Settings in Material You style, with a navigation rail (Home, Buttons, Mouse, Console, Keyboard, General, Devices) and a clean Home page showing connection status, an on/off switch, the mode and quick links.
+- Button-first mapping: pick a button by clicking it on the wheel picture or pressing it, then choose its action. Each button can have a separate action in Console mode, while the keyboard is open, in menus, and when held.
+- A one-line explanation for every action.
+- Console mode paddles switch directly to the previous or next open app, without Alt+Tab or Task view. Tab switching remains available.
+- Option to open the keyboard automatically in Start and Windows search (off by default).
+
+### Changed
+- Console mode selection highlight is now a slim outline with a soft glow, and it glides between items.
+- In Console mode the keyboard opens only when A selects a text box.
+- In Mouse mode, opening Start or search no longer opens the keyboard.
+
+### Performance
+- The input engine sleeps while the wheel is idle and wakes instantly on the next input, keeping CPU use near zero in the tray.
+- Input state is copied only when a new report arrives.
+- Faster startup (ReadyToRun, uncompressed single file), workstation GC and memory trimming after windows close.
+
+## [1.1.2] - 2026-12-12
+
+### Fixed
+- The keyboard now opens for search boxes that identify themselves as combo boxes (Google, YouTube and many apps).
+- The keyboard now opens when you select a text box that already had focus, in Console mode or with a wheel click.
+
+## [1.1.1] - 2026-12-12
+
+### Fixed
+- Clicking close or minimise on a WheelDesk window no longer freezes wheel input. Raw input now runs on its own thread.
+- Pointer stutter on Windows 11. A high-resolution timer keeps the engine at a steady 250 Hz for a tray app.
+- X and Y button numbers now match MOZA's official R3 diagram (X = 4, Y = 3). Existing settings are migrated.
+
+### Added
+- The controls cheat sheet shows a drawing of the R3 laid out like MOZA's diagram, with live callouts for every button.
+
+## [1.1.0] - 2026-12-12
+
+### Changed
+- The Mode setting comes first in Settings, above the Mouse mode options.
+- Actions are grouped into categories.
+- Every window and overlay scales per monitor, from small laptops to 4K displays and TVs.
+
+### Added
+- README with a features list, illustrations, GIFs, settings overview, scaling and troubleshooting sections.
+
+## [1.0.0] - 2026-12-12
+
+### Added
+- First release: a tray app that turns a MOZA R3 wheel and pedals into a Windows mouse and keyboard.
+- Built-in R3 layout, Mouse mode (wheel and pedals, D-pad or hybrid pointer) and Console mode (D-pad jumps between buttons and links).
+- On-screen keyboard that never steals focus and opens by itself in text boxes.
+- Game-style controls in Start, search, Alt+Tab and menus.
+- Tuning testpad with live meters, per-pedal tuning and a target test that suggests settings.
+- Automatic pause in full-screen games and listed sim racing titles.
+
+[1.2.1]: https://github.com/anuranborah99-ui/WheelDesk/compare/v1.2.0...v1.2.1
+[1.2.0]: https://github.com/anuranborah99-ui/WheelDesk/compare/v1.1.2...v1.2.0
+[1.1.2]: https://github.com/anuranborah99-ui/WheelDesk/compare/v1.1.1...v1.1.2
+[1.1.1]: https://github.com/anuranborah99-ui/WheelDesk/compare/v1.1.0...v1.1.1
+[1.1.0]: https://github.com/anuranborah99-ui/WheelDesk/compare/v1.0.0...v1.1.0
+[1.0.0]: https://github.com/anuranborah99-ui/WheelDesk/releases/tag/v1.0.0

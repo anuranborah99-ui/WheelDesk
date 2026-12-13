@@ -5,12 +5,18 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      backfill:
+        description: Rebuild every existing release (exe, zip, checksums) and refresh its notes from CHANGELOG.md
+        type: boolean
+        default: false
 
 permissions:
   contents: write
 
 jobs:
   build:
+    if: ${{ !inputs.backfill }}
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -22,19 +28,22 @@ jobs:
       - name: Publish self-contained exe
         run: dotnet publish src/WheelDesk.csproj -c Release -o out
 
-      - name: Zip
+      - name: Package
         shell: pwsh
         run: |
-          Copy-Item README.md out/
-          Copy-Item LICENSE out/
-          Compress-Archive -Path out/WheelDesk.exe, out/README.md, out/LICENSE -DestinationPath WheelDesk-win-x64.zip
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item out/WheelDesk.exe dist/
+          Compress-Archive -Path out/WheelDesk.exe, README.md, LICENSE -DestinationPath dist/WheelDesk-win-x64.zip
+          Get-ChildItem dist -File | ForEach-Object { "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)" } |
+            Set-Content dist/SHA256SUMS.txt -Encoding ascii
 
       - uses: actions/upload-artifact@v4
         with:
           name: WheelDesk-win-x64
-          path: WheelDesk-win-x64.zip
+          path: dist/*
 
-      # Every push to main publishes (or refreshes) the release for the version in WheelDesk.csproj.
+      # Every push to main publishes (or refreshes) the release for the version in WheelDesk.csproj,
+      # with notes taken from that version's section of CHANGELOG.md.
       - name: Publish release
         if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
         env:
@@ -42,11 +51,51 @@ jobs:
         shell: pwsh
         run: |
           [xml]$proj = Get-Content src/WheelDesk.csproj
-          $tag = "v" + ($proj.Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1)
+          $ver = $proj.Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
+          $tag = "v$ver"
+          ./.github/scripts/release-notes.ps1 -Version $ver -Out notes.md
           gh release view $tag 2>$null
           if ($LASTEXITCODE -eq 0) {
-            gh release upload $tag WheelDesk-win-x64.zip --clobber
+            gh release edit $tag --title "WheelDesk $ver" --notes-file notes.md
+            gh release upload $tag dist/WheelDesk.exe dist/WheelDesk-win-x64.zip dist/SHA256SUMS.txt --clobber
           } else {
-            gh release create $tag WheelDesk-win-x64.zip --target $env:GITHUB_SHA --title "WheelDesk $tag" `
-              --notes "Download **WheelDesk-win-x64.zip** below, unzip it and run WheelDesk.exe. See the README for setup and the button layout."
+            gh release create $tag dist/WheelDesk.exe dist/WheelDesk-win-x64.zip dist/SHA256SUMS.txt `
+              --target $env:GITHUB_SHA --title "WheelDesk $ver" --notes-file notes.md --latest
+          }
+
+  # Manual: brings older releases up to the same standard (exe download, checksums, changelog notes).
+  backfill:
+    if: ${{ inputs.backfill }}
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Rebuild and refresh every release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          git fetch --tags --force
+          $tags = gh release list --limit 100 --json tagName --jq '.[].tagName'
+          foreach ($tag in $tags) {
+            $ver = $tag.TrimStart('v')
+            Write-Host "== $tag"
+            ./.github/scripts/release-notes.ps1 -Version $ver -Out "notes-$ver.md"
+            gh release edit $tag --title "WheelDesk $ver" --notes-file "notes-$ver.md"
+
+            git worktree add "wt-$ver" $tag
+            dotnet publish "wt-$ver/src/WheelDesk.csproj" -c Release -o "out-$ver"
+            if ($LASTEXITCODE -ne 0) { throw "build of $tag failed" }
+            $d = "dist-$ver"; New-Item -ItemType Directory -Force $d | Out-Null
+            Copy-Item "out-$ver/WheelDesk.exe" $d/
+            Compress-Archive -Path "out-$ver/WheelDesk.exe", "wt-$ver/README.md", "wt-$ver/LICENSE" -DestinationPath "$d/WheelDesk-win-x64.zip"
+            Get-ChildItem $d -File | ForEach-Object { "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)" } |
+              Set-Content "$d/SHA256SUMS.txt" -Encoding ascii
+            gh release upload $tag "$d/WheelDesk.exe" "$d/WheelDesk-win-x64.zip" "$d/SHA256SUMS.txt" --clobber
           }

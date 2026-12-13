@@ -15,7 +15,7 @@ keyboard that never steals focus. It has two modes: **Mouse mode**, where the wh
 D-pad drive the pointer, and **Console mode**, where the D-pad jumps between buttons and links like
 a game menu.
 
-**Download:** grab `WheelDesk-win-x64.zip` from the [latest release](../../releases/latest).
+**Download:** get **WheelDesk.exe** (or the zip with the README) from the [latest release](../../releases/latest). See the [changelog](CHANGELOG.md) for what changed in each version.
 It's a single self-contained exe with no installer and no .NET install needed.
 
 > WheelDesk is an independent open-source project and isn't affiliated with or endorsed by MOZA Racing.
