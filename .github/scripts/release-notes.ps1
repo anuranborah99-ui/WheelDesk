@@ -17,18 +17,6 @@ $compare = if ($link -match '^\[.+?\]: (.+)$') { $Matches[1] } else { '' }
 $repo = $env:GITHUB_REPOSITORY
 
 $notes = @"
-## Downloads
-
-| File | Description |
-|---|---|
-| **WheelDesk.exe** | The app. Download and run it; no installer and no .NET needed. |
-| **WheelDesk-win-x64.zip** | The same exe with the README and license. |
-| **SHA256SUMS.txt** | SHA-256 checksums for verifying the downloads. |
-
-Requires Windows 10 or 11 (x64). Put the MOZA R3 in PC mode (hold S1 + S2). Windows SmartScreen may warn because the exe isn't code-signed: choose **More info › Run anyway**.
-
-## What's changed
-
 $section
 
 ---

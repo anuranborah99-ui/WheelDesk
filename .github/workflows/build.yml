@@ -10,6 +10,10 @@ on:
         description: Rebuild every existing release (exe, zip, checksums) and refresh its notes from CHANGELOG.md
         type: boolean
         default: false
+      notes:
+        description: Refresh the notes of every release from CHANGELOG.md (no rebuild)
+        type: boolean
+        default: false
       betas:
         description: Publish the pre-1.0 beta builds from the beta-history branch as pre-releases
         type: boolean
@@ -20,7 +24,7 @@ permissions:
 
 jobs:
   build:
-    if: ${{ !inputs.backfill && !inputs.betas }}
+    if: ${{ !inputs.backfill && !inputs.betas && !inputs.notes }}
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -148,4 +152,22 @@ jobs:
               gh release create $tag "$d/WheelDesk.exe" "$d/WheelDesk-win-x64.zip" "$d/SHA256SUMS.txt" `
                 --target $sha --title "WheelDesk $ver" --notes-file "notes-$ver.md" --prerelease --latest=false
             }
+          }
+
+  # Manual: rewrite every release's notes from CHANGELOG.md.
+  notes:
+    if: ${{ inputs.notes }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Refresh release notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          $tags = gh release list --limit 100 --json tagName --jq '.[].tagName'
+          foreach ($tag in $tags) {
+            $ver = $tag.TrimStart('v')
+            ./.github/scripts/release-notes.ps1 -Version $ver -Out "notes-$ver.md"
+            gh release edit $tag --notes-file "notes-$ver.md"
           }
