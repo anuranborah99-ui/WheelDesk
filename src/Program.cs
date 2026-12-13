@@ -7,6 +7,38 @@ namespace WheelDesk;
 
 internal static class Program
 {
+    /// <summary>Signalled by a newly started WheelDesk to ask the running one to exit.</summary>
+    public const string ExitEventName = @"Local\WheelDesk.Exit";
+
+    private static bool ReplaceRunning(Mutex mutex)
+    {
+        Log.Info("Another WheelDesk is running: asking it to close");
+        // 1.4.0 and later exit cleanly when asked
+        try
+        {
+            using var ev = EventWaitHandle.OpenExisting(ExitEventName);
+            ev.Set();
+            if (Owns(mutex, 5000)) return true;
+        }
+        catch (WaitHandleCannotBeOpenedException) { /* older copy: no exit event */ }
+        catch (Exception ex) { Log.Warn("Exit request failed: " + ex.Message); }
+
+        // older copies: end the process
+        int me = Environment.ProcessId;
+        foreach (var p in System.Diagnostics.Process.GetProcessesByName("WheelDesk"))
+        {
+            if (p.Id == me) continue;
+            try { p.Kill(); p.WaitForExit(3000); Log.Info($"Closed the previous WheelDesk (pid {p.Id})"); }
+            catch (Exception ex) { Log.Warn($"Couldn't close WheelDesk pid {p.Id}: {ex.Message}"); }
+        }
+        return Owns(mutex, 3000);
+    }
+
+    private static bool Owns(Mutex mutex, int ms)
+    {
+        try { return mutex.WaitOne(ms); } catch (AbandonedMutexException) { return true; }
+    }
+
     [STAThread]
     private static void Main(string[] args)
     {
@@ -18,9 +50,16 @@ internal static class Program
         }
         if (!first)
         {
-            MessageBox.Show("WheelDesk is already running – look for the steering-wheel icon in the tray (^ next to the clock).", "WheelDesk");
-            return;
+            // another WheelDesk (an older copy, or this one started twice) is running: close it and take over
+            first = ReplaceRunning(mutex);
+            if (!first)
+            {
+                MessageBox.Show("Another WheelDesk is running and couldn't be closed (it may be running as administrator). " +
+                                "Exit it from its tray icon, then start this one again.", "WheelDesk");
+                return;
+            }
         }
+        KeySender.ReleaseStuck(); // anything the old copy was holding
         ApplicationConfiguration.Initialize();
         Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
         // errors in windows are logged and the app carries on; no message box that would pile up

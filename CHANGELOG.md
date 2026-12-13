@@ -7,6 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 - **Installer.** `WheelDesk-Setup.exe` installs for your account (no admin prompt), adds a Start menu entry, an optional desktop shortcut and an optional start at sign-in, and appears in Installed apps for a clean uninstall. The portable exe is still available.
+- **Starting a new copy replaces the running one.** Run a newer WheelDesk.exe and the old one closes by itself.
 - **Hold START to open WheelDesk.** Hold for 1.5 s to bring the WheelDesk window to the front, or hold again to close it. A tap still switches modes.
 
 ### Changed
@@ -16,6 +17,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - The Console mode highlight no longer stays on screen after you open Task view, show the desktop, open Start or Alt+Tab, or switch to another app.
 - Pressing B to close the keyboard no longer also right-clicks. One press now does one thing, even when the keyboard or a menu closes while the button is held.
 - In Mouse mode, console navigation can no longer move the pointer.
+- **Pointer stuck while typing.** In the D-pad pointer layout, an open keyboard took over the D-pad and nothing could move the pointer. The wheel and pedals now move it while the keyboard is open. Found in your logs.
+- Pressing A to type Enter no longer also clicks, and in Console mode no longer reopens the keyboard.
 
 ## [1.3.0] - 2026-12-13
 

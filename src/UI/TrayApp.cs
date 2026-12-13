@@ -147,6 +147,14 @@ public sealed class TrayApp : ApplicationContext
             gameNotice = game;
         };
         _engine.Start();
+        // a newer copy started: it signals this event and we step aside
+        var exitEvent = new EventWaitHandle(false, EventResetMode.AutoReset, Program.ExitEventName);
+        new Thread(() =>
+        {
+            exitEvent.WaitOne();
+            Log.Info("A newer WheelDesk started: closing this one");
+            ui.Post(_ => ExitThread(), null);
+        }) { IsBackground = true, Name = "WheelDesk exit listener" }.Start();
         _watchdog = new Watchdog(_hid, _engine, _nav, ui, () => _settings);
         _watchdog.Recovered += text => _toast.Pop("Fixed itself", text + " Details are in the log.", 2600);
         TrimSoon(8000);

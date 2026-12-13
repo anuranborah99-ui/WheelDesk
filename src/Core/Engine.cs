@@ -414,7 +414,7 @@ public sealed class Engine : IDisposable
             }
             LiveSteer = Math.Clamp((wheelRaw.Value - wheelRef.Rest) * dir * 2, -1, 1);
             if (layerScroll) scroll -= outVal;          // turn right = scroll down
-            else if (s.WheelMovesPointer)
+            else if (s.WheelMovesPointer || KeysOnDpad(s))
             {
                 WheelPixels += Math.Abs(outVal);
                 if (layerVert) my += outVal;            // turn right = pointer down
@@ -440,7 +440,7 @@ public sealed class Engine : IDisposable
         double brakePx = Math.Pow(brake, Math.Clamp(s.BrakeCurve, 1, 4)) * s.BrakeSpeed;
         double downPx = s.SwapPedals ? brakePx : gasPx, upPx = s.SwapPedals ? gasPx : brakePx;
         LiveDown = s.SwapPedals ? brake : gas; LiveUp = s.SwapPedals ? gas : brake;
-        double pedalPx = s.PedalsMovePointer ? (downPx - upPx) * dt : 0;
+        double pedalPx = s.PedalsMovePointer || KeysOnDpad(s) ? (downPx - upPx) * dt : 0;
         if (s.IsConsole) // pedals scroll in console mode (the "down" pedal scrolls down)
         {
             double dn = s.SwapPedals ? brake : gas, upv = s.SwapPedals ? gas : brake;
@@ -577,6 +577,12 @@ public sealed class Engine : IDisposable
         }
         return false;
     }
+
+    /// <summary>
+    /// The keyboard is open and the D-pad picks keys. In the D-pad pointer layout that would leave nothing to move
+    /// the pointer, so the wheel and pedals take over until the keyboard closes.
+    /// </summary>
+    private bool KeysOnDpad(Settings s) => OskVisible && s.OskControllerNav && !s.IsConsole;
 
     private static bool InLayer(string action, string prio) =>
         prio == "Nav" ? action.StartsWith("Nav") || action.StartsWith("Con") : action.StartsWith(prio);
