@@ -15,7 +15,7 @@ on:
         type: boolean
         default: false
       betas:
-        description: Publish the pre-1.0 beta builds from the beta-history branch as pre-releases
+        description: Rebuild the pre-1.0 beta pre-releases from their tags
         type: boolean
         default: false
 
@@ -108,7 +108,7 @@ jobs:
             gh release upload $tag "$d/WheelDesk.exe" "$d/WheelDesk-win-x64.zip" "$d/SHA256SUMS.txt" --clobber
           }
 
-  # Manual: the preview builds made before 1.0.0, kept on the beta-history branch, published as pre-releases.
+  # Manual: rebuild the preview builds made before 1.0.0 (tags v0.1.0-beta, v0.2.0-beta) as pre-releases.
   betas:
     if: ${{ inputs.betas }}
     runs-on: windows-latest
@@ -126,10 +126,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         shell: pwsh
         run: |
-          git fetch origin beta-history
+          git fetch --tags --force
           $betas = @(
-            @{ Ver = '0.1.0-beta'; Rev = 'origin/beta-history~1' },
-            @{ Ver = '0.2.0-beta'; Rev = 'origin/beta-history' }
+            @{ Ver = '0.1.0-beta'; Rev = 'v0.1.0-beta' },
+            @{ Ver = '0.2.0-beta'; Rev = 'v0.2.0-beta' }
           )
           foreach ($b in $betas) {
             $ver = $b.Ver; $tag = "v$ver"
@@ -171,3 +171,6 @@ jobs:
             ./.github/scripts/release-notes.ps1 -Version $ver -Out "notes-$ver.md"
             gh release edit $tag --notes-file "notes-$ver.md"
           }
+          # the beta history is part of main now; the old side branch is no longer needed
+          gh api -X DELETE "repos/$env:GITHUB_REPOSITORY/git/refs/heads/beta-history" 2>$null
+          exit 0
