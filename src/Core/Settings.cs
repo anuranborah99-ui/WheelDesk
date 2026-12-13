@@ -112,6 +112,19 @@ public sealed class Settings
     public double ScrollSpeed { get; set; } = 5.0;
     /// <summary>Open the on-screen keyboard when a text box gets focus, close it when focus leaves.</summary>
     public bool AutoKeyboard { get; set; } = true;
+
+    // ---------- which controllers WheelDesk listens to ----------
+    /// <summary>MOZA Racing's USB vendor id. By default only MOZA devices drive the PC.</summary>
+    public const string MozaVendor = "346E";
+    /// <summary>Other controllers ("VVVV:PPPP") the user switched on in Settings › Devices.</summary>
+    public List<string> AllowedDevices { get; set; } = new();
+    /// <summary>Controllers the user switched off (including MOZA ones).</summary>
+    public List<string> BlockedDevices { get; set; } = new();
+
+    public static bool IsMoza(string key) => key.StartsWith(MozaVendor + ":", StringComparison.OrdinalIgnoreCase);
+    public bool Accepts(string key) =>
+        !BlockedDevices.Contains(key, StringComparer.OrdinalIgnoreCase) &&
+        (IsMoza(key) || AllowedDevices.Contains(key, StringComparer.OrdinalIgnoreCase));
     /// <summary>Also open the keyboard by itself in the Start menu and Windows search (off: press HOME there).</summary>
     public bool KeyboardInStartSearch { get; set; } = false;
     /// <summary>D-pad moves the on-screen keyboard highlight while it is open.</summary>

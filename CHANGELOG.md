@@ -3,6 +3,14 @@
 All notable changes to WheelDesk are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.2.2] - 2026-12-13
+
+### Fixed
+- Other joysticks, gamepads and controllers no longer move the pointer or press keys. WheelDesk now listens only to MOZA devices by default and ignores everything else.
+
+### Added
+- **Settings › Devices › Controllers:** every connected controller is listed with an on/off switch, so you can turn a MOZA device off or let another controller drive WheelDesk.
+
 ## [1.2.1] - 2026-12-12
 
 ### Fixed
@@ -96,6 +104,7 @@ Pre-release. The first preview build.
 - Settings window with Quick setup: press each control to assign it.
 - Automatic pause in full-screen games.
 
+[1.2.2]: https://github.com/anuranborah99-ui/WheelDesk/compare/v1.2.1...v1.2.2
 [1.2.1]: https://github.com/anuranborah99-ui/WheelDesk/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/anuranborah99-ui/WheelDesk/compare/v1.1.2...v1.2.0
 [1.1.2]: https://github.com/anuranborah99-ui/WheelDesk/compare/v1.1.1...v1.1.2

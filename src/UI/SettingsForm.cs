@@ -182,18 +182,21 @@ public sealed class SettingsForm : Form
     private void UpdateStatus()
     {
         var devs = _hid.Snapshot();
+        int ignored = _hid.Snapshot(allDevices: true).Count - devs.Count;
         var wheel = devs.FirstOrDefault(d => d.HasHat) ?? devs.FirstOrDefault();
         if (wheel == null)
         {
-            _status.Text = "●  No wheel found yet";
+            _status.Text = "●  No MOZA wheel found yet";
             _status.ForeColor = Theme.Warn;
-            _statusSub.Text = "Move the wheel or press a button. If nothing happens, put the R3 in PC mode (hold S1 + S2) and check the USB cable.";
+            _statusSub.Text = "Move the wheel or press a button. If nothing happens, put the R3 in PC mode (hold S1 + S2) and check the USB cable." +
+                (ignored > 0 ? $" {ignored} other controller(s) are ignored; switch them on in Devices if you want them." : "");
         }
         else
         {
             _status.Text = "●  " + (wheel.Name.Length > 0 ? wheel.Name : "Wheel") + " connected";
             _status.ForeColor = Theme.Good;
-            _statusSub.Text = devs.Count > 1 ? $"{devs.Count} controllers found (wheel base and pedals)." : "Ready.";
+            _statusSub.Text = (devs.Count > 1 ? $"{devs.Count} MOZA devices in use (wheel base and pedals)." : "Ready.") +
+                (ignored > 0 ? $" {ignored} other controller(s) ignored." : "");
         }
         if (_engine.AutoPaused) _statusSub.Text = $"Paused while {_engine.AutoPauseReason} is in front.";
         _loading = true; _onSwitch.Checked = !_engine.UserPaused; _loading = false;
@@ -580,10 +583,17 @@ public sealed class SettingsForm : Form
     // ---------- Devices ----------
     private readonly TextBox _live = new();
 
+    private readonly Card _devCard = NewCard();
+    private string _devKeys = "";
+
     private void BuildDevices()
     {
-        var p = NewPage("Devices", "What Windows sees from your wheel and pedals, live. Handy when something doesn't respond.");
+        var p = NewPage("Devices", "Choose which controllers WheelDesk listens to, and see what Windows reads from them live.");
+        _devCard.Controls.Add(M3.Section("Controllers"));
+        _devCard.Controls.Add(M3.Hint("Only MOZA devices are used by default, so gamepads and other joysticks keep working normally in games."));
+        p.Controls.Add(_devCard);
         var c = NewCard();
+        c.Controls.Add(M3.Section("Live input"));
         _live.Multiline = true; _live.ReadOnly = true; _live.BorderStyle = BorderStyle.None; _live.ScrollBars = ScrollBars.None;
         _live.Font = new Font("Cascadia Mono", 9.5f); _live.BackColor = Theme.Surface; _live.ForeColor = Theme.Muted;
         _live.Width = 700; _live.Height = 420;
@@ -639,18 +649,59 @@ public sealed class SettingsForm : Form
         _tick++;
         if (_listening || _resumeWhenReleased) Listen();
         if (_rail.SelectedIndex == 0 && _tick % 12 == 0) UpdateStatus();
-        if (_rail.SelectedIndex == 6 && _tick % 4 == 0) UpdateLive();
+        if (_rail.SelectedIndex == 6 && _tick % 4 == 0) { UpdateLive(); UpdateDeviceList(); }
+    }
+
+    /// <summary>One switch per connected controller; rebuilt only when the set of controllers changes.</summary>
+    private void UpdateDeviceList()
+    {
+        var all = _hid.Snapshot(allDevices: true).GroupBy(d => d.Key).Select(g => g.First()).OrderBy(d => !Settings.IsMoza(d.Key)).ThenBy(d => d.Name).ToList();
+        string keys = string.Join("|", all.Select(d => d.Key));
+        if (keys == _devKeys) return;
+        _devKeys = keys;
+        _devCard.SuspendLayout();
+        foreach (var old in _devCard.Controls.OfType<SwitchRow>().ToList()) { _devCard.Controls.Remove(old); old.Dispose(); }
+        foreach (var l in _devCard.Controls.OfType<Label>().Where(l => l.Tag as string == "none").ToList()) { _devCard.Controls.Remove(l); l.Dispose(); }
+        if (all.Count == 0)
+        {
+            var none = M3.Hint("No controller has sent anything yet. Move the wheel or press a button.");
+            none.Tag = "none"; _devCard.Controls.Add(none);
+        }
+        foreach (var d in all)
+        {
+            string key = d.Key;
+            bool moza = Settings.IsMoza(key);
+            var row = new SwitchRow
+            {
+                Text = (d.Name.Length > 0 ? d.Name : "Controller") + (moza ? "  ·  MOZA" : ""),
+                Hint = $"USB id {key}" + (moza ? " · used by default" : " · ignored by default"),
+                Checked = _s.Accepts(key)
+            };
+            row.CheckedChanged += (_, _) =>
+            {
+                // replace the lists instead of editing them: the input threads read them
+                var allowed = _s.AllowedDevices.Where(k => !k.Equals(key, StringComparison.OrdinalIgnoreCase)).ToList();
+                var blocked = _s.BlockedDevices.Where(k => !k.Equals(key, StringComparison.OrdinalIgnoreCase)).ToList();
+                if (row.Checked && !moza) allowed.Add(key);
+                if (!row.Checked && moza) blocked.Add(key);
+                _s.AllowedDevices = allowed; _s.BlockedDevices = blocked;
+                Save(); _hid.Invalidate();
+            };
+            _devCard.Controls.Add(row);
+        }
+        _devCard.ResumeLayout(true);
+        Responsive();
     }
 
     private void UpdateLive()
     {
         var sb = new StringBuilder();
-        var devs = _hid.Snapshot();
+        var devs = _hid.Snapshot(allDevices: true);
         if (devs.Count == 0)
             sb.AppendLine("No game controller has sent input yet.\r\nMove the wheel or press a button.\r\n\r\nIf nothing shows up: make sure the R3 is in PC mode\r\n(hold S1 + S2) and connected by USB.");
         foreach (var d in devs.OrderBy(d => d.Name))
         {
-            sb.AppendLine($"■ {d.Name}  [{d.Key}]");
+            sb.AppendLine($"■ {d.Name}  [{d.Key}]{(_s.Accepts(d.Key) ? "" : "  (ignored)")}");
             foreach (var kv in d.Axes.OrderBy(k => k.Key))
             {
                 int bars = (int)Math.Round(kv.Value * 24);

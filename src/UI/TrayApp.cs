@@ -68,7 +68,7 @@ public sealed class TrayApp : ApplicationContext
     {
         _settings = Settings.Load();
         _osk = new OskForm(); // first control: installs the WinForms sync context
-        _hid = new HidInput();
+        _hid = new HidInput { Filter = key => _settings.Accepts(key) };
         _engine = new Engine(_hid, _settings, SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext());
         _osk.VisibleChanged += (_, _) => _engine.OskVisible = _osk.Visible;
 

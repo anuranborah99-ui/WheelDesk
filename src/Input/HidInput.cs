@@ -98,10 +98,16 @@ public sealed class HidInput : NativeWindow, IDisposable
         if (error != null) throw error;
     }
 
-    /// <summary>Copy of all device states (thread-safe).</summary>
-    public List<DeviceState> Snapshot()
+    /// <summary>Which controllers count (by "VVVV:PPPP"). Others are still listed in Settings but drive nothing.</summary>
+    public Func<string, bool>? Filter { get; set; }
+
+    /// <summary>Call after the filter's answer changed, so the engine copies the device list again.</summary>
+    public void Invalidate() { lock (_lock) _version++; InputArrived.Set(); }
+
+    /// <summary>Copy of the device states (thread-safe). allDevices = include controllers the filter ignores.</summary>
+    public List<DeviceState> Snapshot(bool allDevices = false)
     {
-        lock (_lock) return _devs.Values.Select(d => d.State.Clone()).ToList();
+        lock (_lock) return _devs.Values.Where(d => allDevices || Filter == null || Filter(d.State.Key)).Select(d => d.State.Clone()).ToList();
     }
 
     /// <summary>Fills an existing list without reallocating much (used by the 250 Hz engine loop).</summary>
@@ -113,6 +119,7 @@ public sealed class HidInput : NativeWindow, IDisposable
             foreach (var d in _devs.Values)
             {
                 var k = d.State.Key;
+                if (Filter != null && !Filter(k)) continue; // not one of the controllers WheelDesk listens to
                 // two identical devices: keep the first, it's an edge case
                 if (!target.ContainsKey(k)) target[k] = d.State.Clone();
             }
