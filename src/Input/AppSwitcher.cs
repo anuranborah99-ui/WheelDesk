@@ -50,7 +50,7 @@ public static class AppSwitcher
         return null;
     }
 
-    private static void Activate(IntPtr h)
+    public static void Activate(IntPtr h)
     {
         if (IsIconic(h)) ShowWindow(h, 9 /*SW_RESTORE*/);
         // Windows only lets the thread that owns the foreground change it, so briefly share its input state

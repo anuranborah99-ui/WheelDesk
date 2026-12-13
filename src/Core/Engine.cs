@@ -58,15 +58,22 @@ public sealed class Engine : IDisposable
     private long _lastActiveMs;
     private long _lastAutoCheck;
     private bool _wasPaused;
-    private long _toggleSince = -1;
     private long _dpadSince = -1;
     private bool _bothLatched;
     private bool _altTabNav;
     private readonly HashSet<string> _consumed = new();
+    private readonly Dictionary<string, (string action, InputRef input)> _owner = new();
     private long _lastMenuCheck;
+    private IntPtr _lastFg;
     /// <summary>True while Start, search, the Alt+Tab / Task view switcher or a classic menu is in front.</summary>
     public volatile bool MenuActive;
     private const long HoldMs = 1500;
+    /// <summary>Actions that fire on a 1.5 s hold. A tap action on the same button fires on release instead.</summary>
+    public static readonly string[] HoldIds = { "MappingToggle", "OpenApp" };
+    public static bool IsHold(string id) => Array.IndexOf(HoldIds, id) >= 0;
+    private readonly Dictionary<string, long> _holdSince = new();
+    /// <summary>Hold START: open (or close) the WheelDesk window.</summary>
+    public event Action? OpenApp;
     private readonly Dictionary<string, long> _pressedAt = new();
 
     public Engine(HidInput hid, Settings settings, SynchronizationContext ui)
@@ -312,7 +319,16 @@ public sealed class Engine : IDisposable
         if (nowMs - _lastMenuCheck > 150)
         {
             _lastMenuCheck = nowMs; Step = "checking for menus";
+            // the console highlight belongs to one window: hide it when another window comes to the front
+            // (Task view, show desktop, Start, Alt+Tab, a new app)
+            IntPtr fg = Native.GetForegroundWindow();
+            if (fg != _lastFg)
+            {
+                _lastFg = fg;
+                if (Nav is { Active: true }) { Log.Trace("highlight hidden: another window came to the front"); Nav.Hide(); }
+            }
             bool m = s.MenuMode && Foreground.IsMenuLike();
+            if (m && Nav is { Active: true }) Nav.Hide();
             if (m != MenuActive) Log.Trace(m ? "menu opened (" + Foreground.Info().exe + ")" : "menu closed");
             MenuActive = m;
         }
@@ -326,19 +342,28 @@ public sealed class Engine : IDisposable
             if (nowMs - _lastFullCheck > 1000) _lastFullCheck = nowMs;
         }
 
-        // the pause toggle works even while paused: hold its button for 1.5 s
-        var toggleRef = s.Get("MappingToggle").Input;
-        bool toggleDown = IsPressed(devs, toggleRef) && !LearningPaused;
-        if (toggleDown && !_down.GetValueOrDefault("MappingToggle")) _toggleSince = nowMs;
-        if (toggleDown && _toggleSince >= 0 && nowMs - _toggleSince >= HoldMs)
+        // hold actions (pause toggle, open WheelDesk) work even while paused: hold their button for 1.5 s
+        _holdRefs.Clear();
+        foreach (var hid in HoldIds)
         {
-            _toggleSince = -1; // fire once per hold
-            UserPaused = !UserPaused;
-            Log.Info(UserPaused ? "Paused by holding the pause button" : "Resumed by holding the pause button");
-            Post(() => UserPauseToggled?.Invoke());
-            Post(() => PauseStateChanged?.Invoke());
+            var href = s.Get(hid).Input;
+            if (href != null) _holdRefs.Add(href);
+            bool hdown = IsPressed(devs, href) && !LearningPaused;
+            if (hdown && !_down.GetValueOrDefault(hid)) _holdSince[hid] = nowMs;
+            if (hdown && _holdSince.GetValueOrDefault(hid, -1) >= 0 && nowMs - _holdSince[hid] >= HoldMs)
+            {
+                _holdSince[hid] = -1; // fire once per hold
+                if (hid == "MappingToggle")
+                {
+                    UserPaused = !UserPaused;
+                    Log.Info(UserPaused ? "Paused by holding the pause button" : "Resumed by holding the pause button");
+                    Post(() => UserPauseToggled?.Invoke());
+                    Post(() => PauseStateChanged?.Invoke());
+                }
+                else if (hid == "OpenApp") { Log.Info("Open WheelDesk (held)"); Post(() => OpenApp?.Invoke()); }
+            }
+            _down[hid] = hdown;
         }
-        _down["MappingToggle"] = toggleDown;
 
         if (Paused)
         {
@@ -480,10 +505,15 @@ public sealed class Engine : IDisposable
         bool navOn = !oskOn && !menuOn && s.IsConsole;
         string? prio = oskOn ? "Osk" : menuOn ? "Menu" : navOn ? "Nav" : null;
         _consumed.Clear();
+        // a physical press belongs to the action it triggered until it's let go: when B closes the keyboard,
+        // the same press must not turn into a right click a moment later because the keyboard is gone
+        if (_owner.Count > 0)
+            foreach (var k in _owner.Keys.ToList())
+                if (!IsPressed(devs, _owner[k].input)) _owner.Remove(k);
         foreach (var b in s.Bindings)
         {
             var def = Actions.ById[b.Action];
-            if (def.Kind != ActionKind.Button || b.Action is "MappingToggle" or "LayerScroll" or "LayerVertical") continue;
+            if (def.Kind != ActionKind.Button || IsHold(b.Action) || b.Action is "LayerScroll" or "LayerVertical") continue;
             bool isDown = IsPressed(devs, b.Input);
             if (b.Action.StartsWith("Osk") && !oskOn) isDown = false;
             if (b.Action.StartsWith("Menu") && !menuOn) isDown = false;
@@ -493,11 +523,13 @@ public sealed class Engine : IDisposable
                 ((s.DpadHorizontal && b.Action is "Left" or "Right") || (s.DpadVertical && b.Action is "Up" or "Down"))) isDown = false;
             if (prio != null && isDown && !InLayer(b.Action, prio) &&
                 s.Bindings.Any(o => InLayer(o.Action, prio) && o.Input != null && o.Input.SameAs(b.Input))) isDown = false;
+            string ikey = b.Input == null ? "" : b.Input.Device + "|" + b.Input.Control;
+            if (isDown && _owner.TryGetValue(ikey, out var own) && own.action != b.Action) isDown = false;
             bool was = _down.GetValueOrDefault(b.Action);
             _down[b.Action] = isDown;
 
             // shares its button with the hold-to-pause toggle: act on a short tap (on release)
-            if (b.Input != null && b.Input.SameAs(toggleRef))
+            if (b.Input != null && SharesHold(s, b.Input))
             {
                 if (isDown && !was) _pressedAt[b.Action] = nowMs;
                 else if (!isDown && was && nowMs - _pressedAt.GetValueOrDefault(b.Action) < HoldMs) { OnPress(b, def); OnRelease(b); }
@@ -507,8 +539,9 @@ public sealed class Engine : IDisposable
             if (isDown && !was)
             {
                 // one physical press triggers one thing per tick (e.g. A closing Alt+Tab must not also send Enter)
-                string key = b.Input!.Device + "|" + b.Input.Control;
-                if (_consumed.Contains(key)) { continue; }
+                string key = ikey;
+                if (_consumed.Contains(key)) { _down[b.Action] = false; continue; }
+                _owner[key] = (b.Action, b.Input!);
                 if (OnPress(b, def)) _consumed.Add(key);
                 _nextRepeat[b.Action] = nowMs + s.ArrowRepeatDelay;
             }
@@ -522,6 +555,13 @@ public sealed class Engine : IDisposable
 
         // Alt+Tab: let go of Alt (= switch) once the user stops; longer while steering it with the D-pad
         if (_altTabActive && nowMs - _altTabLast > (_altTabNav ? 4000 : 900)) EndAltTab();
+    }
+
+    private readonly List<InputRef> _holdRefs = new();
+    private bool SharesHold(Settings s, InputRef r)
+    {
+        foreach (var hr in _holdRefs) if (hr.SameAs(r)) return true;
+        return false;
     }
 
     private bool OskNav(string action, out int dx, out int dy)
@@ -575,6 +615,9 @@ public sealed class Engine : IDisposable
 
         // console navigation: D-pad jumps between buttons / links in the app in front
         if (ConsoleNav() && ArrowVk.ContainsKey(b.Action)) { NavMove(b.Action); return true; }
+
+        // anything that isn't console navigation (Task view, desktop, Start, Alt+Tab...) ends the highlight
+        if (!InLayer(b.Action, "Nav") && b.Action is not ("ModeToggle" or "Up" or "Down" or "Left" or "Right")) Nav?.Hide();
 
         switch (b.Action)
         {
@@ -685,7 +728,7 @@ public sealed class Engine : IDisposable
                 case "RightClick": KeySender.MouseFlags(Native.MOUSEEVENTF_RIGHTUP); break;
                 case "MiddleClick": KeySender.MouseFlags(Native.MOUSEEVENTF_MIDDLEUP); break;
             }
-            if (kv.Key != "MappingToggle") _down[kv.Key] = false;
+            if (!IsHold(kv.Key)) _down[kv.Key] = false;
         }
         foreach (var k in _heldKeys.Values) KeySender.ComboUp(k);
         _heldKeys.Clear();

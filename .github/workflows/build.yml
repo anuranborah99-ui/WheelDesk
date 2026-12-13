@@ -42,6 +42,12 @@ jobs:
           New-Item -ItemType Directory -Force dist | Out-Null
           Copy-Item out/WheelDesk.exe dist/
           Compress-Archive -Path out/WheelDesk.exe, README.md, LICENSE -DestinationPath dist/WheelDesk-win-x64.zip
+          [xml]$proj = Get-Content src/WheelDesk.csproj
+          $ver = $proj.Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
+          & $iscc /Qp "/DMyVersion=$ver" "/DSourceExe=$PWD\out\WheelDesk.exe" installer/WheelDesk.iss
+          if ($LASTEXITCODE -ne 0) { throw "Installer build failed" }
           Get-ChildItem dist -File | ForEach-Object { "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)" } |
             Set-Content dist/SHA256SUMS.txt -Encoding ascii
 
@@ -65,9 +71,9 @@ jobs:
           gh release view $tag 2>$null
           if ($LASTEXITCODE -eq 0) {
             gh release edit $tag --title "WheelDesk $ver" --notes-file notes.md
-            gh release upload $tag dist/WheelDesk.exe dist/WheelDesk-win-x64.zip dist/SHA256SUMS.txt --clobber
+            gh release upload $tag dist/WheelDesk-Setup.exe dist/WheelDesk.exe dist/WheelDesk-win-x64.zip dist/SHA256SUMS.txt --clobber
           } else {
-            gh release create $tag dist/WheelDesk.exe dist/WheelDesk-win-x64.zip dist/SHA256SUMS.txt `
+            gh release create $tag dist/WheelDesk-Setup.exe dist/WheelDesk.exe dist/WheelDesk-win-x64.zip dist/SHA256SUMS.txt `
               --target $env:GITHUB_SHA --title "WheelDesk $ver" --notes-file notes.md --latest
           }
 

@@ -66,6 +66,7 @@ public static class ActionHelp
         ["Custom2"] = "Sends any shortcut you type, for example Ctrl+Shift+T.",
         ["Custom3"] = "Sends any shortcut you type, for example Ctrl+W.",
         ["Custom4"] = "Sends any shortcut you type, for example Ctrl+T.",
+        ["OpenApp"] = "Hold for 1.5 seconds to open the WheelDesk window. Hold again to close it.",
         ["MappingToggle"] = "Hold for 1.5 seconds to pause or resume WheelDesk, for example before a game.",
     };
 }

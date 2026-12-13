@@ -59,7 +59,8 @@ public static class MozaR3Preset
         s.Get("ShowDesktop").Input = Btn(4, "X");
         s.Get("AltTab").Input = Btn(3, "Y");
         s.Get("Start").Input = Btn(33, "BOX");
-        s.Get("ModeToggle").Input = Btn(36, "START");
+        s.Get("ModeToggle").Input = Btn(36, "START (tap)");
+        s.Get("OpenApp").Input = Btn(36, "START (hold 1.5 s)");
         s.Get("TaskView").Input = Btn(32, "P");
         s.Get("ConPrevApp").Input = Btn(13, "Left paddle (console)");
         s.Get("ConNextApp").Input = Btn(14, "Right paddle (console)");

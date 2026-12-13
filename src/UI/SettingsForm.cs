@@ -213,11 +213,11 @@ public sealed class SettingsForm : Form
     private static bool Ctx(string id) => id.StartsWith("Osk") || id.StartsWith("Nav") || id.StartsWith("Con") || id.StartsWith("Menu");
     private static readonly Slot[] Slots =
     {
-        new("What it does", "", id => !Ctx(id) && id != "MappingToggle", "Its normal job, in Mouse and Console mode."),
+        new("What it does", "", id => !Ctx(id) && !Engine.IsHold(id), "Its normal job, in Mouse and Console mode."),
         new("In Console mode", " (console)", id => id.StartsWith("Nav") || id.StartsWith("Con"), "Replaces the normal job while you're in Console mode."),
         new("While the keyboard is open", " (keyboard open)", id => id.StartsWith("Osk"), "Replaces the normal job while the on-screen keyboard is showing."),
         new("In Start, search, menus and Alt+Tab", " (in menus)", id => id.StartsWith("Menu"), "Replaces the normal job while one of these is open."),
-        new("When held for 1.5 seconds", " (hold 1.5 s)", id => id == "MappingToggle", "A long hold does this instead."),
+        new("When held for 1.5 seconds", " (hold 1.5 s)", Engine.IsHold, "A long hold does this instead."),
     };
 
     private void BuildButtons()

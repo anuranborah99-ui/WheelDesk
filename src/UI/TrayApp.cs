@@ -48,15 +48,14 @@ public sealed class TrayApp : ApplicationContext
     private void OnTextFocus(bool text, string exe)
     {
         if (!_settings.AutoKeyboard || _engine.Paused) return;
+        // Opening is always your choice: a click on a text box (Mouse mode) or A on one (Console mode).
+        // Apps that put the cursor in a box by themselves (browser start pages, chat apps) don't open it.
         if (text)
         {
-            // console mode: only A on a text box opens it (see OpenForText), not focus jumping around
-            if (_settings.IsConsole) return;
-            // Start and Windows search put the cursor in their search box straight away
-            if (!_settings.KeyboardInStartSearch && Foreground.IsStartOrSearch(exe)) return;
-            OpenForText();
+            if (_settings.KeyboardInStartSearch && !_settings.IsConsole && Foreground.IsStartOrSearch(exe)) OpenForText();
+            return;
         }
-        else if (_oskAuto && _osk.Visible) { _osk.Hide(); _oskAuto = false; }
+        if (_oskAuto && _osk.Visible) { _osk.Hide(); _oskAuto = false; }
     }
 
     /// <summary>Opens the keyboard because the user deliberately picked a text box (A in console mode, or a click).</summary>
@@ -98,12 +97,13 @@ public sealed class TrayApp : ApplicationContext
 
         _engine.ToggleKeyboard += ToggleKeyboard;
         _engine.OpenTestpad += ShowTestpad;
+        _engine.OpenApp += ToggleApp;
         _engine.HideKeyboard += () => { _osk.Hide(); _oskAuto = false; };
         var ui = SynchronizationContext.Current!;
         _focus = new FocusWatcher((text, exe) => ui.Post(_ => OnTextFocus(text, exe), null));
         _focus.Start();
         _highlight = new NavHighlight();
-        _nav = new Navigator(ui);
+        _nav = new Navigator(ui) { Allowed = () => _settings.IsConsole };
         _nav.HighlightChanged += r => _highlight.ShowAt(r);
         _engine.Nav = _nav;
         _nav.Selected += () => _focus.CheckSoon(() => ui.Post(_ => OpenForText(), null));
@@ -222,6 +222,22 @@ public sealed class TrayApp : ApplicationContext
         _sheet.FormClosed += (_, _) => TrimSoon();
         _sheet.Show();
         _sheet.Activate();
+    }
+
+    /// <summary>Hold START: open WheelDesk in front, or close it if it's already in front.</summary>
+    private void ToggleApp()
+    {
+        if (_settingsForm is { IsDisposed: false, Visible: true } && Native.GetForegroundWindow() == _settingsForm.Handle)
+        {
+            _settingsForm.Close();
+            return;
+        }
+        ShowSettings();
+        if (_settingsForm != null)
+        {
+            if (_settingsForm.WindowState == FormWindowState.Minimized) _settingsForm.WindowState = FormWindowState.Normal;
+            AppSwitcher.Activate(_settingsForm.Handle); // Windows doesn't let a background app take the front without this
+        }
     }
 
     private void ShowSettings()

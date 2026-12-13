@@ -41,7 +41,7 @@ public sealed class Binding
 public sealed class Settings
 {
     /// <summary>Bumped when the default layout changes incompatibly; older files are replaced by the defaults.</summary>
-    public const int CurrentVersion = 7;
+    public const int CurrentVersion = 8;
     public int Version { get; set; } = CurrentVersion;
     public List<Binding> Bindings { get; set; } = new();
     public bool FirstRunDone { get; set; }
@@ -157,7 +157,7 @@ public sealed class Settings
                             if (b.Input.Control == "B9.3") b.Input.Control = "B9.4";
                             else if (b.Input.Control == "B9.4") b.Input.Control = "B9.3";
                         }
-                    s.Version = CurrentVersion;
+                    s.Version = 6;
                 }
                 if (s != null && s.Version == 6)
                 {
@@ -168,7 +168,16 @@ public sealed class Settings
                         var t = s.Get(tab);
                         if (t.Input != null && s.Get(app).Input == null) { s.Get(app).Input = t.Input; t.Input = null; }
                     }
-                    s.Version = CurrentVersion;
+                    s.Version = 7;
+                }
+                if (s != null && s.Version == 7)
+                {
+                    // v8: holding START opens WheelDesk (a tap still switches modes)
+                    s.EnsureAllActions();
+                    var open = s.Get("OpenApp");
+                    if (open.Input == null && !s.Bindings.Any(b => b.Action == "MappingToggle" && b.Input?.Control == "B9.36"))
+                        open.Input = MozaR3Preset.Btn(36, "START (hold 1.5 s)");
+                    s.Version = 8;
                 }
                 if (s != null && s.Version >= CurrentVersion) { s.EnsureAllActions(); return s; }
             }

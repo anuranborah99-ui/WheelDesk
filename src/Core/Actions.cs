@@ -72,6 +72,7 @@ public static class Actions
         new("Custom2", "Custom keys 2", ActionKind.Button, "Ctrl+Shift+T"),
         new("Custom3", "Custom keys 3", ActionKind.Button, "Ctrl+W"),
         new("Custom4", "Custom keys 4", ActionKind.Button, "Ctrl+T"),
+        new("OpenApp", "Open WheelDesk (hold 1.5 s)", ActionKind.Button),
         new("MappingToggle", "Pause / resume WheelDesk (hold 1.5 s)", ActionKind.Button, Hint: "Press the button (or combo) that PAUSES WheelDesk, e.g. for games"),
     };
 
@@ -88,7 +89,7 @@ public static class Actions
         ("Editing", new[] { "Copy", "Paste" }),
         ("Media & volume", new[] { "VolumeUp", "VolumeDown", "PlayPause" }),
         ("Custom key combos", new[] { "Custom1", "Custom2", "Custom3", "Custom4" }),
-        ("WheelDesk", new[] { "MappingToggle", "Testpad" }),
+        ("WheelDesk", new[] { "OpenApp", "MappingToggle", "Testpad" }),
     };
 
     public static string CategoryOf(string id) =>

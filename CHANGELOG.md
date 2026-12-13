@@ -3,6 +3,20 @@
 All notable changes to WheelDesk are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.4.0] - 2026-12-13
+
+### Added
+- **Installer.** `WheelDesk-Setup.exe` installs for your account (no admin prompt), adds a Start menu entry, an optional desktop shortcut and an optional start at sign-in, and appears in Installed apps for a clean uninstall. The portable exe is still available.
+- **Hold START to open WheelDesk.** Hold for 1.5 s to bring the WheelDesk window to the front, or hold again to close it. A tap still switches modes.
+
+### Changed
+- The keyboard opens only when you choose: click a text box (Mouse mode) or press A on one (Console mode). Apps that put the cursor in a box by themselves, like browser start pages and chat apps, no longer open it.
+
+### Fixed
+- The Console mode highlight no longer stays on screen after you open Task view, show the desktop, open Start or Alt+Tab, or switch to another app.
+- Pressing B to close the keyboard no longer also right-clicks. One press now does one thing, even when the keyboard or a menu closes while the button is held.
+- In Mouse mode, console navigation can no longer move the pointer.
+
 ## [1.3.0] - 2026-12-13
 
 ### Added
@@ -118,6 +132,7 @@ Pre-release. The first preview build.
 - Settings window with Quick setup: press each control to assign it.
 - Automatic pause in full-screen games.
 
+[1.4.0]: https://github.com/anuranborah99-ui/WheelDesk/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/anuranborah99-ui/WheelDesk/compare/v1.2.2...v1.3.0
 [1.2.2]: https://github.com/anuranborah99-ui/WheelDesk/compare/v1.2.1...v1.2.2
 [1.2.1]: https://github.com/anuranborah99-ui/WheelDesk/compare/v1.2.0...v1.2.1

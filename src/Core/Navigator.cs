@@ -105,8 +105,12 @@ public sealed class Navigator : IDisposable
         _ui.Post(_ => HighlightChanged?.Invoke(null), null);
     }
 
+    /// <summary>Console mode on? In Mouse mode the navigator never moves the pointer or shows a highlight.</summary>
+    public Func<bool> Allowed { get; set; } = () => true;
+
     private void Show(Rectangle r)
     {
+        if (!Allowed()) { Hide(); return; }
         _cur = r;
         Active = true;
         Cursor.Position = new Point(r.Left + r.Width / 2, r.Top + r.Height / 2);

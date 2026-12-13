@@ -11,7 +11,10 @@
 
 ## Download
 
-Get **WheelDesk.exe** from the [latest release](../../releases/latest). One file. No installer. No .NET needed.
+Get it from the [latest release](../../releases/latest). No .NET needed.
+
+- **WheelDesk-Setup.exe** installs it. Start menu entry, optional start at sign-in, clean uninstall. No admin prompt.
+- **WheelDesk.exe** is portable. One file, runs from anywhere.
 What's new: [CHANGELOG](CHANGELOG.md).
 
 > Independent project. Not affiliated with or endorsed by MOZA Racing. Pictures are illustrations, not screenshots.
@@ -20,7 +23,7 @@ What's new: [CHANGELOG](CHANGELOG.md).
 
 - **Works out of the box.** Every R3 button is already mapped.
 - **Two modes.** Mouse mode moves a pointer. Console mode jumps between items like a game menu. START switches.
-- **Auto keyboard.** Opens in text boxes. Closes when you're done. Never steals focus.
+- **Auto keyboard.** Opens when you click a text box. Closes when you're done. Never steals focus.
 - **Menu control everywhere.** Start, search, Alt+Tab and right-click menus follow the D-pad, A and B.
 - **R3 only.** Listens to MOZA devices. Other joysticks and gamepads are ignored.
 - **Game aware.** Pauses in full-screen games and sim titles.
@@ -36,7 +39,7 @@ What's new: [CHANGELOG](CHANGELOG.md).
 
 1. **PC mode.** Hold **S1 + S2** on the R3 to switch from Xbox to PC mode.
 2. **Plug in** the base over USB. Pedals go in the base or in USB.
-3. **Run** `WheelDesk.exe`. If SmartScreen appears, click **More info › Run anyway**.
+3. **Install** with `WheelDesk-Setup.exe`, or run the portable `WheelDesk.exe`. If SmartScreen appears, click **More info › Run anyway**.
 
 Done. A cheat sheet shows the layout. Pit House is not needed.
 
@@ -59,7 +62,7 @@ Built for hands at 9 and 3. Fingers on the paddles, thumbs on the buttons.
 | R | Hold + turn: pointer ↕ | Type key | |
 | D-pad | Arrows | Move key | Next item |
 | BOX | Start | | |
-| START | Switch mode | | |
+| START | Tap: switch mode · hold: open WheelDesk | | |
 | HOME | Keyboard | | |
 | CAM (hold) | Wheel scrolls | | |
 | RADIO | Voice typing | | |
@@ -100,7 +103,7 @@ The D-pad pointer starts slow and ramps up. Speed, curve and dead zone are set p
 
 <p align="center"><img src="docs/settings.png" alt="Settings window" width="800"></p>
 
-Right-click the tray icon › **Settings**.
+Hold **START** on the wheel, or right-click the tray icon › **Settings**.
 
 | Tab | Contents |
 |---|---|
