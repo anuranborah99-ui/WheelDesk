@@ -25,7 +25,7 @@ What's new: [CHANGELOG](CHANGELOG.md).
 - **Two modes.** Mouse mode moves a pointer. Console mode jumps between items like a game menu. START switches.
 - **Auto keyboard.** Opens when you click a text box. Closes when you're done. Never steals focus.
 - **Menu control everywhere.** Start, search, Alt+Tab and right-click menus follow the D-pad, A and B.
-- **R3 only.** Listens to MOZA devices. Other joysticks and gamepads are ignored.
+- **R3 only.** Turns on when the R3 connects. Idle without it. Other joysticks and gamepads are ignored.
 - **Game aware.** Pauses in full-screen games and sim titles.
 - **Self-repairing.** A watchdog restarts any stuck part and logs why.
 - **Light.** Near-zero CPU when idle. Instant wake.
@@ -95,6 +95,7 @@ The D-pad pointer starts slow and ramps up. Speed, curve and dead zone are set p
 - **A** selects. On a text box it opens the keyboard.
 - **B** goes back.
 - **Paddles** switch apps directly.
+- **Down twice at the bottom** opens the taskbar, even when hidden. Up leaves it.
 - Apps without accessibility info fall back to Tab navigation.
 
 **Firefox:** click **Settings › Console › Fix Firefox**, then restart Firefox.

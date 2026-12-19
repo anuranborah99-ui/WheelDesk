@@ -34,6 +34,28 @@ internal static class Program
         return Owns(mutex, 3000);
     }
 
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    private struct PowerThrottling { public uint Version, ControlMask, StateMask; }
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+    private static extern bool SetProcessInformation(IntPtr process, int infoClass, ref PowerThrottling info, int size);
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")] private static extern IntPtr GetCurrentProcess();
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")] private static extern bool SetPriorityClass(IntPtr process, uint cls);
+
+    /// <summary>
+    /// Windows 11 puts background tray apps into "efficiency mode" (slow cores, coarse timers) after a while,
+    /// which made the first button press after a pause feel late. Opt out: WheelDesk is an input device.
+    /// </summary>
+    private static void NoThrottling()
+    {
+        try
+        {
+            var p = new PowerThrottling { Version = 1, ControlMask = 0x1 | 0x4 /*EXECUTION_SPEED | IGNORE_TIMER_RESOLUTION*/, StateMask = 0 };
+            SetProcessInformation(GetCurrentProcess(), 4 /*ProcessPowerThrottling*/, ref p, System.Runtime.InteropServices.Marshal.SizeOf<PowerThrottling>());
+            SetPriorityClass(GetCurrentProcess(), 0x8000 /*ABOVE_NORMAL_PRIORITY_CLASS*/);
+        }
+        catch (Exception ex) { Log.Warn("Couldn't turn off power throttling: " + ex.Message); }
+    }
+
     private static bool Owns(Mutex mutex, int ms)
     {
         try { return mutex.WaitOne(ms); } catch (AbandonedMutexException) { return true; }
@@ -60,6 +82,7 @@ internal static class Program
             }
         }
         KeySender.ReleaseStuck(); // anything the old copy was holding
+        NoThrottling();
         ApplicationConfiguration.Initialize();
         Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
         // errors in windows are logged and the app carries on; no message box that would pile up

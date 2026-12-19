@@ -130,7 +130,7 @@ public sealed class TrayApp : ApplicationContext
         _engine.PauseStateChanged += UpdateTray;
         _engine.PauseStateChanged += () =>
         {
-            bool admin = _engine.AutoPaused && _engine.AutoPauseReason == Engine.AdminReason;
+            bool admin = _engine.AutoPaused && _engine.AutoPauseReason == Engine.AdminReason && !_engine.NoDevice;
             if (admin && !_adminNoticeShown)
                 _toast.Pop("Paused: this app runs as administrator", "Windows doesn't let normal apps control it. Switch away and WheelDesk carries on, or turn on Settings › General › Run as administrator.", 3200);
             _adminNoticeShown = admin;
@@ -141,7 +141,7 @@ public sealed class TrayApp : ApplicationContext
         bool gameNotice = false;
         _engine.PauseStateChanged += () =>
         {
-            bool game = _engine.AutoPaused && _engine.AutoPauseReason != Engine.AdminReason;
+            bool game = _engine.AutoPaused && _engine.AutoPauseReason != Engine.AdminReason && !_engine.NoDevice;
             if (game && !gameNotice)
                 _toast.Pop("Paused for " + _engine.AutoPauseReason, "WheelDesk carries on when you leave it. Turn this off in Settings › General › Games.", 2600);
             gameNotice = game;
@@ -160,15 +160,37 @@ public sealed class TrayApp : ApplicationContext
         TrimSoon(8000);
         UpdateTray();
 
-        if (!_settings.FirstRunDone)
+        // WheelDesk only turns on with the R3: give the wheel a moment to report in, then greet accordingly
+        var startCheck = new System.Windows.Forms.Timer { Interval = 1500 };
+        startCheck.Tick += (_, _) =>
         {
-            _settings.FirstRunDone = true;
-            try { _settings.Save(); } catch { }
-            ShowCheatSheet();
-        }
-        else if (!startHidden) ShowCheatSheet();
-        else _tray.ShowBalloonTip(2500, "WheelDesk is running", "Your wheel now controls the mouse. Right-click the tray icon for options.", ToolTipIcon.Info);
+            startCheck.Stop(); startCheck.Dispose();
+            _started = true;
+            if (_engine.NoDevice)
+            {
+                if (!startHidden)
+                    _tray.ShowBalloonTip(3500, "Waiting for your MOZA R3", "WheelDesk turns on when the R3 is connected in PC mode (hold S1 + S2 to switch).", ToolTipIcon.Info);
+                return;
+            }
+            if (!_settings.FirstRunDone)
+            {
+                _settings.FirstRunDone = true;
+                try { _settings.Save(); } catch { }
+                ShowCheatSheet();
+            }
+            else if (!startHidden) ShowCheatSheet();
+            else _tray.ShowBalloonTip(2500, "WheelDesk is running", "Your wheel now controls the mouse. Right-click the tray icon for options.", ToolTipIcon.Info);
+        };
+        startCheck.Start();
+        _engine.DeviceConnected += on =>
+        {
+            if (!on) { _osk.Hide(); _oskAuto = false; _nav.Hide(); }
+            if (!_started) return; // the start-up greeting covers the first connection
+            _toast.Pop(on ? "MOZA R3 connected" : "MOZA R3 disconnected",
+                       on ? "WheelDesk is on." : "WheelDesk is idle until the R3 is back.", 2200);
+        };
     }
+    private bool _started;
 
     [System.Runtime.InteropServices.DllImport("kernel32.dll")]
     private static extern bool SetProcessWorkingSetSize(IntPtr process, IntPtr min, IntPtr max);
@@ -184,7 +206,7 @@ public sealed class TrayApp : ApplicationContext
         {
             t.Stop(); t.Dispose();
             GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
-            try { SetProcessWorkingSetSize(System.Diagnostics.Process.GetCurrentProcess().Handle, (IntPtr)(-1), (IntPtr)(-1)); } catch { }
+            // no working-set trim: paging the input code out made the first press after a pause slow
         };
         t.Start();
     }
@@ -261,7 +283,7 @@ public sealed class TrayApp : ApplicationContext
     {
         bool p = _engine.Paused && !_engine.LearningPaused;
         _tray.Icon = p ? _iconOff : _iconOn;
-        string why = _engine.UserPaused ? "paused" : _engine.AutoPaused ? $"paused for {_engine.AutoPauseReason}" : "active";
+        string why = _engine.NoDevice ? "waiting for the R3" : _engine.UserPaused ? "paused" : _engine.AutoPaused ? $"paused for {_engine.AutoPauseReason}" : "active";
         string text = $"WheelDesk – {(_settings.IsConsole ? "console" : "mouse")} mode, {why}";
         _tray.Text = text.Length > 63 ? text[..63] : text;
         _pauseItem.Text = _engine.UserPaused ? "Resume" : "Pause";

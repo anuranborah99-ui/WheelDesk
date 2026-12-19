@@ -3,6 +3,18 @@
 All notable changes to WheelDesk are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.5.0] - 2026-12-19
+
+### Added
+- **Taskbar in Console mode.** Press down twice at the bottom of a window to reach the taskbar, even when it auto-hides. Left and right move between apps, A opens one, up or B goes back.
+
+### Changed
+- **Only the R3 turns WheelDesk on.** With no MOZA R3 connected, WheelDesk stays idle: no pointer, keyboard or notices. It turns on when the R3 connects and goes idle when it disconnects, with a short notice each time.
+
+### Fixed
+- **Slow first press after a pause.** Windows put WheelDesk into efficiency mode in the background, and its memory was trimmed after start-up. Both are now off, so input stays instant.
+- **Slow D-pad in Console mode after a pause.** The window is scanned ahead of time after an app switch or a scroll, and an old scan is used immediately and refreshed afterwards.
+
 ## [1.4.0] - 2026-12-13
 
 ### Added
@@ -136,6 +148,7 @@ Pre-release. The first preview build.
 - Settings window with Quick setup: press each control to assign it.
 - Automatic pause in full-screen games.
 
+[1.5.0]: https://github.com/anuranborah99-ui/WheelDesk/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/anuranborah99-ui/WheelDesk/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/anuranborah99-ui/WheelDesk/compare/v1.2.2...v1.3.0
 [1.2.2]: https://github.com/anuranborah99-ui/WheelDesk/compare/v1.2.1...v1.2.2

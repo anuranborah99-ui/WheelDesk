@@ -125,6 +125,18 @@ public sealed class Navigator : IDisposable
         if (fg == IntPtr.Zero || pid == _ownPid) return;
 
         bool still = dx == 0 && dy == 0;
+
+        // the taskbar has focus (reached by pressing down at the bottom): use its own keyboard navigation,
+        // which also keeps an auto-hidden taskbar on screen. Up leaves it again.
+        if (IsTaskbar(fg))
+        {
+            Hide();
+            if (still) return;
+            if (dy < 0) { KeySender.Tap(new ushort[] { 0x1B }); _bottomHits = 0; }
+            else KeySender.Tap(new[] { ArrowVk(dx, dy) });
+            return;
+        }
+
         // typing in a text box (and nothing highlighted yet): behave like normal arrow keys
         if (!still && !Active && FocusIsText())
         {
@@ -133,8 +145,31 @@ public sealed class Navigator : IDisposable
         }
 
         bool newWindow = fg != _hwnd;
-        if (newWindow || _dirty || (DateTime.Now - _built).TotalSeconds > 5) Build(fg);
+        // a rescan of a big page can take a moment: only wait for it when the cached list is known to be wrong
+        // (another window, or the page scrolled / was clicked). A list that's merely old is used right away
+        // and refreshed after this move.
+        bool refreshAfter = false;
+        if (newWindow || _dirty || _cands.Count == 0) Build(fg);
+        else if ((DateTime.Now - _built).TotalSeconds > 5) refreshAfter = true;
+        try { MoveWithin(fg, dx, dy, still, newWindow); }
+        finally { if (refreshAfter && _q.Count == 0) Build(fg); }
+    }
 
+    /// <summary>Scans the window in front ahead of time (after an app switch or a scroll), so the next D-pad press is instant.</summary>
+    public void Prefetch()
+    {
+        if (_q.Count > 0) return;
+        Enqueue(() =>
+        {
+            IntPtr fg = Native.GetForegroundWindow();
+            Native.GetWindowThreadProcessId(fg, out uint pid);
+            if (fg == IntPtr.Zero || pid == _ownPid || IsTaskbar(fg) || !Allowed()) return;
+            if (fg != _hwnd || _dirty) Build(fg);
+        });
+    }
+
+    private void MoveWithin(IntPtr fg, int dx, int dy, bool still, bool newWindow)
+    {
         // the app (or a browser page without accessibility turned on) exposes almost nothing:
         // fall back to Tab / Shift+Tab focus navigation, which every app and web page supports
         _tabMode = _cands.Count < 3;
@@ -173,8 +208,28 @@ public sealed class Navigator : IDisposable
             Build(fg);
             next = Pick(anchor, dx, dy);
         }
-        if (next != null) Show(next.Value);
-        else Show(anchor);
+        if (next != null) { _bottomHits = 0; Show(next.Value); }
+        else
+        {
+            Show(anchor);
+            // pressing down again at the very bottom goes to the taskbar, even when it's hidden (Win+T shows and focuses it)
+            if (dy <= 0) _bottomHits = 0;
+            else if (++_bottomHits >= 2)
+            {
+                _bottomHits = 0;
+                Hide();
+                Log.Trace("console: down at the bottom -> taskbar");
+                KeySender.Tap(new ushort[] { 0x5B, 0x54 });
+            }
+        }
+    }
+
+    private int _bottomHits;
+
+    private static bool IsTaskbar(IntPtr hwnd)
+    {
+        string cls = Foreground.ClassOf(hwnd);
+        return cls is "Shell_TrayWnd" or "Shell_SecondaryTrayWnd";
     }
 
     private void DoSelect()
@@ -269,6 +324,13 @@ public sealed class Navigator : IDisposable
         r.IsEmpty || double.IsInfinity(r.Width) ? Rectangle.Empty : new Rectangle((int)r.X, (int)r.Y, (int)r.Width, (int)r.Height);
 
     private void Build(IntPtr hwnd)
+    {
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        try { BuildCore(hwnd); }
+        finally { Log.Debug($"console: scanned {Foreground.Info().exe} in {sw.ElapsedMilliseconds} ms, {_cands.Count} items"); }
+    }
+
+    private void BuildCore(IntPtr hwnd)
     {
         _hwnd = hwnd; _dirty = false; _built = DateTime.Now;
         var list = new List<Rectangle>();

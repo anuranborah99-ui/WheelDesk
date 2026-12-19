@@ -24,7 +24,11 @@ public sealed class Engine : IDisposable
     public bool AutoPaused { get; private set; }
     public const string AdminReason = "an admin app";
     public string AutoPauseReason { get; private set; } = "";
-    public bool Paused => UserPaused || AutoPaused || LearningPaused;
+    /// <summary>No MOZA R3 (or other allowed controller) connected: WheelDesk stays idle.</summary>
+    public volatile bool NoDevice = true;
+    public bool Paused => UserPaused || AutoPaused || LearningPaused || NoDevice;
+    /// <summary>Raised on the UI thread when the R3 connects (true) or disconnects (false).</summary>
+    public event Action<bool>? DeviceConnected;
 
     // live values for the testpad
     public double LiveGas, LiveBrake;
@@ -65,6 +69,7 @@ public sealed class Engine : IDisposable
     private readonly Dictionary<string, (string action, InputRef input)> _owner = new();
     private long _lastMenuCheck;
     private IntPtr _lastFg;
+    private long _prefetchAt;
     /// <summary>True while Start, search, the Alt+Tab / Task view switcher or a classic menu is in front.</summary>
     public volatile bool MenuActive;
     private const long HoldMs = 1500;
@@ -316,6 +321,15 @@ public sealed class Engine : IDisposable
         var s = _settings;
         long nowMs = _clock.ElapsedMilliseconds;
 
+        // only the R3 turns WheelDesk on: with no allowed controller connected, everything stays idle
+        bool none = devs.Count == 0;
+        if (none != NoDevice)
+        {
+            NoDevice = none;
+            Log.Info(none ? "No MOZA controller connected: idle" : "MOZA controller connected: active");
+            Post(() => { DeviceConnected?.Invoke(!none); PauseStateChanged?.Invoke(); });
+        }
+
         if (nowMs - _lastMenuCheck > 150)
         {
             _lastMenuCheck = nowMs; Step = "checking for menus";
@@ -326,7 +340,9 @@ public sealed class Engine : IDisposable
             {
                 _lastFg = fg;
                 if (Nav is { Active: true }) { Log.Trace("highlight hidden: another window came to the front"); Nav.Hide(); }
+                if (s.IsConsole && !NoDevice) _prefetchAt = nowMs + 300; // scan the new window before the next D-pad press
             }
+            if (_prefetchAt > 0 && nowMs >= _prefetchAt) { _prefetchAt = 0; Nav?.Prefetch(); }
             bool m = s.MenuMode && Foreground.IsMenuLike();
             if (m && Nav is { Active: true }) Nav.Hide();
             if (m != MenuActive) Log.Trace(m ? "menu opened (" + Foreground.Info().exe + ")" : "menu closed");
@@ -486,7 +502,7 @@ public sealed class Engine : IDisposable
         if ((ix != 0 || iy != 0) && Nav is { Active: true }) Nav.Hide(); // driving the pointer ends console navigation
 
         _scrollAcc += scroll;
-        if (scroll != 0 && Nav != null) Nav.MarkDirty(); // the page moved: re-scan elements on the next D-pad press
+        if (scroll != 0 && Nav != null) { Nav.MarkDirty(); if (s.IsConsole) _prefetchAt = _clock.ElapsedMilliseconds + 400; } // the page moved: re-scan soon
         if (Math.Abs(_scrollAcc) >= 15)
         {
             int amt = (int)Math.Truncate(_scrollAcc);
