@@ -444,6 +444,15 @@ public sealed class Engine : IDisposable
         double brake = Pedal(devs, s.Get("PointerUp").Input, s.BrakeDeadzone);
         LiveGas = gas; LiveBrake = brake;
 
+        // keyboard open: the pedals type. Gas = space, brake = backspace (held = repeat). They don't move the pointer then.
+        if (OskVisible && s.PedalsTypeInKeyboard)
+        {
+            PedalKey(ref _gasKey, gas, nowMs, s, () => KeySender.TypeChar(' '), "space");
+            PedalKey(ref _brakeKey, brake, nowMs, s, () => KeySender.Tap(new ushort[] { 0x08 }), "backspace");
+            gas = 0; brake = 0;
+        }
+        else { _gasKey = -1; _brakeKey = -1; }
+
         // both pedals together = centre the pointer and flash it (once per press)
         if (s.BothPedalsCentre && s.PedalsMovePointer)
         {
@@ -456,7 +465,7 @@ public sealed class Engine : IDisposable
         double brakePx = Math.Pow(brake, Math.Clamp(s.BrakeCurve, 1, 4)) * s.BrakeSpeed;
         double downPx = s.SwapPedals ? brakePx : gasPx, upPx = s.SwapPedals ? gasPx : brakePx;
         LiveDown = s.SwapPedals ? brake : gas; LiveUp = s.SwapPedals ? gas : brake;
-        double pedalPx = s.PedalsMovePointer || KeysOnDpad(s) ? (downPx - upPx) * dt : 0;
+        double pedalPx = s.PedalsMovePointer || (KeysOnDpad(s) && !s.PedalsTypeInKeyboard) ? (downPx - upPx) * dt : 0;
         if (s.IsConsole) // pedals scroll in console mode (the "down" pedal scrolls down)
         {
             double dn = s.SwapPedals ? brake : gas, upv = s.SwapPedals ? gas : brake;
@@ -488,8 +497,9 @@ public sealed class Engine : IDisposable
             if (ddy != 0) PedalPixels += Math.Abs(ddy * px);
         }
         else _dpadSince = -1;
-        double sd = Pedal(devs, s.Get("ScrollDownAxis").Input, s.PedalDeadzone);
-        double su = Pedal(devs, s.Get("ScrollUpAxis").Input, s.PedalDeadzone);
+        bool pedalsTyping = OskVisible && s.PedalsTypeInKeyboard;
+        double sd = pedalsTyping ? 0 : Pedal(devs, s.Get("ScrollDownAxis").Input, s.PedalDeadzone);
+        double su = pedalsTyping ? 0 : Pedal(devs, s.Get("ScrollUpAxis").Input, s.PedalDeadzone);
         LiveScroll = su - sd;
         scroll += (su * su - sd * sd) * s.ScrollSpeed * 360 * dt;
 
@@ -574,6 +584,27 @@ public sealed class Engine : IDisposable
     }
 
     private readonly List<InputRef> _holdRefs = new();
+    private long _gasKey = -1, _brakeKey = -1; // next repeat time while a pedal is pressed (-1 = released)
+
+    /// <summary>A pedal used as a key: press past halfway, release below a quarter; repeats like a held key.</summary>
+    private void PedalKey(ref long next, double v, long nowMs, Settings s, Action send, string name)
+    {
+        if (next < 0)
+        {
+            if (v < 0.5) return;
+            Log.Trace("pedal -> " + name);
+            send();
+            next = nowMs + s.ArrowRepeatDelay;
+            _lastActiveMs = nowMs;
+        }
+        else if (v < 0.25) next = -1;
+        else if (nowMs >= next)
+        {
+            send();
+            next = nowMs + (long)(1000 / Math.Clamp(s.ArrowRepeatRate * 1.5, 1, 40));
+            _lastActiveMs = nowMs;
+        }
+    }
     private bool SharesHold(Settings s, InputRef r)
     {
         foreach (var hr in _holdRefs) if (hr.SameAs(r)) return true;

@@ -129,6 +129,8 @@ public sealed class Settings
         (IsMoza(key) || AllowedDevices.Contains(key, StringComparer.OrdinalIgnoreCase));
     /// <summary>Also open the keyboard by itself in the Start menu and Windows search (off: press HOME there).</summary>
     public bool KeyboardInStartSearch { get; set; } = false;
+    /// <summary>While the keyboard is open: gas types a space, brake deletes (backspace).</summary>
+    public bool PedalsTypeInKeyboard { get; set; } = true;
     /// <summary>D-pad moves the on-screen keyboard highlight while it is open.</summary>
     public bool OskControllerNav { get; set; } = true;
     /// <summary>In Start, search, Alt+Tab and menus the D-pad sends arrows and A/B select / go back.</summary>

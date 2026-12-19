@@ -491,7 +491,7 @@ public sealed class SettingsForm : Form
     }
 
     // ---------- Keyboard ----------
-    private SwitchRow _autoKb = null!, _kbStart = null!, _kbNav = null!;
+    private SwitchRow _autoKb = null!, _kbStart = null!, _kbNav = null!, _kbPedals = null!;
 
     private void BuildKeyboard()
     {
@@ -500,7 +500,8 @@ public sealed class SettingsForm : Form
         _autoKb = Switch("Open the keyboard by itself", "Mouse mode: when you click into a text box. Console mode: when A selects one.", v => _s.AutoKeyboard = v);
         _kbStart = Switch("Also in Start and Windows search", "Off: they open quietly, press HOME when you want to type.", v => _s.KeyboardInStartSearch = v);
         _kbNav = Switch("D-pad moves the key highlight", "While the keyboard is open, the D-pad picks keys instead of moving the pointer.", v => _s.OskControllerNav = v);
-        c1.Controls.Add(_autoKb); c1.Controls.Add(_kbStart); c1.Controls.Add(_kbNav);
+        _kbPedals = Switch("Pedals type while the keyboard is open", "Gas types a space, brake deletes. Hold for more.", v => _s.PedalsTypeInKeyboard = v);
+        c1.Controls.Add(_autoKb); c1.Controls.Add(_kbStart); c1.Controls.Add(_kbNav); c1.Controls.Add(_kbPedals);
         p.Controls.Add(c1);
 
         var c2 = NewCard();
@@ -626,6 +627,7 @@ public sealed class SettingsForm : Form
         _paddles.SelectedIndex = _s.Get("ConPrevTab").Input != null && _s.Get("ConPrevApp").Input == null ? 1 : 0;
         _autoKb.Checked = _s.AutoKeyboard;
         _kbStart.Checked = _s.KeyboardInStartSearch;
+        _kbPedals.Checked = _s.PedalsTypeInKeyboard;
         _kbNav.Checked = _s.OskControllerNav;
         _autostart.Checked = IsAutostart();
         _taskKnown ??= Elevation.TaskInstalled();

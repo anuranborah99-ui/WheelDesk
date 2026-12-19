@@ -3,6 +3,11 @@
 All notable changes to WheelDesk are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.5.1] - 2026-12-19
+
+### Changed
+- **Pedals type while the keyboard is open.** Gas types a space and brake deletes (backspace). Hold either one to repeat. They no longer move the pointer while you type. Turn this off in **Settings › Keyboard**.
+
 ## [1.5.0] - 2026-12-19
 
 ### Added
@@ -148,6 +153,7 @@ Pre-release. The first preview build.
 - Settings window with Quick setup: press each control to assign it.
 - Automatic pause in full-screen games.
 
+[1.5.1]: https://github.com/anuranborah99-ui/WheelDesk/compare/v1.5.0...v1.5.1
 [1.5.0]: https://github.com/anuranborah99-ui/WheelDesk/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/anuranborah99-ui/WheelDesk/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/anuranborah99-ui/WheelDesk/compare/v1.2.2...v1.3.0

@@ -50,7 +50,7 @@ Built for hands at 9 and 3. Fingers on the paddles, thumbs on the buttons.
 | Control | Mouse mode | Keyboard open | Console mode |
 |---|---|---|---|
 | Wheel | Pointer ↔ | | Scroll |
-| Gas / brake | Pointer ↓ / ↑ | | Scroll ↓ / ↑ |
+| Gas / brake | Pointer ↓ / ↑ | Space / delete | Scroll ↓ / ↑ |
 | Gas + brake | Centre pointer | | |
 | Clutch | Scroll | | |
 | Right paddle | Left click | Next suggestion | Next app |
