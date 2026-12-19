@@ -12,11 +12,25 @@ namespace WheelDesk;
 public static class M3
 {
     public static readonly string IconFont = FontFamily.Families.Any(f => f.Name == "Segoe Fluent Icons") ? "Segoe Fluent Icons" : "Segoe MDL2 Assets";
-    public static Font Display => new("Segoe UI Variable Display", 20f, FontStyle.Bold);
-    public static Font TitleM => new("Segoe UI Variable Display", 12.5f, FontStyle.Bold);
-    public static Font Label => new("Segoe UI Variable Text", 10f, FontStyle.Bold);
-    public static Font Body => new("Segoe UI Variable Text", 10f);
-    public static Font Support => new("Segoe UI Variable Text", 9f);
+    public static readonly Font Display = new("Segoe UI Variable Display", 20f, FontStyle.Bold);
+    public static readonly Font TitleM = new("Segoe UI Variable Display", 12.5f, FontStyle.Bold);
+    public static readonly Font Label = new("Segoe UI Variable Text", 10f, FontStyle.Bold);
+    public static readonly Font Body = new("Segoe UI Variable Text", 10f);
+    public static readonly Font Support = new("Segoe UI Variable Text", 9f);
+
+    /// <summary>
+    /// Runs a control's drawing code. If it fails, the error goes to the log (with the control's name) and the
+    /// control is filled with its own colour, instead of WinForms' white box with a red cross.
+    /// </summary>
+    public static void Safe(Control c, PaintEventArgs e, Action<PaintEventArgs> draw)
+    {
+        try { draw(e); }
+        catch (Exception ex)
+        {
+            Log.Throttled("paint:" + c.GetType().Name, "ERROR", $"Drawing {c.GetType().Name} '{c.Text}' failed: {ex}", 30000);
+            try { e.Graphics.Clear(c.BackColor.A == 255 ? c.BackColor : Theme.Surface); } catch { }
+        }
+    }
 
     public static GraphicsPath Round(RectangleF r, float rad)
     {
@@ -75,13 +89,16 @@ public sealed class Card : FlowLayoutPanel
         return new Size(Math.Max(s.Width, Theme.Scale(this, CardWidth)), s.Height);
     }
 
-    protected override void OnPaintBackground(PaintEventArgs e)
+    protected override void OnPaintBackground(PaintEventArgs e) => M3.Safe(this, e, PaintBgCore);
+    private void PaintBgCore(PaintEventArgs e)
     {
         var g = e.Graphics; M3.Hq(g);
         g.Clear(Parent?.BackColor ?? Theme.Bg);
         using var b = new SolidBrush(Theme.Surface);
-        using var p = M3.Round(new RectangleF(0, 0, Width - 1, Height - 1), Theme.Scale(this, 16));
+        using var p = M3.Round(new RectangleF(0.5f, 0.5f, Width - 2, Height - 2), Theme.Scale(this, 20));
         g.FillPath(b, p);
+        using var edge = new Pen(Color.FromArgb(22, 255, 255, 255), 1f); // hairline lift, like M3 surfaces on dark
+        g.DrawPath(edge, p);
     }
 }
 
@@ -113,7 +130,8 @@ public class PillButton : Button
         return new Size((int)t.Width + icon + Theme.Scale(this, 44), Theme.Scale(this, 40));
     }
 
-    protected override void OnPaint(PaintEventArgs e)
+    protected override void OnPaint(PaintEventArgs e) => M3.Safe(this, e, PaintCore);
+    private void PaintCore(PaintEventArgs e)
     {
         var g = e.Graphics; M3.Hq(g);
         g.Clear(Parent?.BackColor ?? Theme.Bg);
@@ -190,7 +208,8 @@ public sealed class SwitchRow : Control
     protected override void OnGotFocus(EventArgs e) { Invalidate(); base.OnGotFocus(e); }
     protected override void OnLostFocus(EventArgs e) { Invalidate(); base.OnLostFocus(e); }
 
-    protected override void OnPaint(PaintEventArgs e)
+    protected override void OnPaint(PaintEventArgs e) => M3.Safe(this, e, PaintCore);
+    private void PaintCore(PaintEventArgs e)
     {
         var g = e.Graphics; M3.Hq(g);
         g.Clear(BackColor);
@@ -267,7 +286,8 @@ public sealed class Segmented : Control
     }
     protected override bool IsInputKey(Keys k) => k is Keys.Left or Keys.Right || base.IsInputKey(k);
 
-    protected override void OnPaint(PaintEventArgs e)
+    protected override void OnPaint(PaintEventArgs e) => M3.Safe(this, e, PaintCore);
+    private void PaintCore(PaintEventArgs e)
     {
         var g = e.Graphics; M3.Hq(g);
         g.Clear(BackColor);
@@ -366,7 +386,8 @@ public sealed class ChoiceList : FlowLayoutPanel
         protected override void OnMouseEnter(EventArgs e) { _hover = true; Invalidate(); base.OnMouseEnter(e); }
         protected override void OnMouseLeave(EventArgs e) { _hover = false; Invalidate(); base.OnMouseLeave(e); }
 
-        protected override void OnPaint(PaintEventArgs e)
+        protected override void OnPaint(PaintEventArgs e) => M3.Safe(this, e, PaintCore);
+        private void PaintCore(PaintEventArgs e)
         {
             var g = e.Graphics; M3.Hq(g);
             g.Clear(BackColor);
@@ -391,52 +412,99 @@ public sealed class ChoiceList : FlowLayoutPanel
     }
 }
 
-/// <summary>Material 3 navigation rail: icon + label per destination, pill indicator on the selected one.</summary>
+/// <summary>
+/// Material 3 navigation rail: the app mark on top, then icon + label per destination. The pill indicator
+/// slides to the selected destination.
+/// </summary>
 public sealed class NavRail : Control
 {
     private readonly List<(string glyph, string label)> _items = new();
     private int _sel, _hover = -1;
+    private float _ind = -1;                      // indicator position (item index, animated)
+    private readonly System.Windows.Forms.Timer _anim = new() { Interval = 15 };
     public event EventHandler? SelectedChanged;
+    private static readonly Font LabelFont = new("Segoe UI Variable Text", 8.5f, FontStyle.Bold);
+    private static readonly Font MarkFont = new("Segoe UI Variable Display", 9f, FontStyle.Bold);
+    private static Font? _iconFont;
+    private static Font IconFont => _iconFont ??= new Font(M3.IconFont, 14f);
 
     public NavRail()
     {
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
-        Dock = DockStyle.Left; Width = 96; BackColor = Theme.Bg; Cursor = Cursors.Hand;
+        Dock = DockStyle.Left; Width = 100; BackColor = Theme.Bg; Cursor = Cursors.Hand;
+        _anim.Tick += (_, _) =>
+        {
+            float d = _sel - _ind;
+            if (Math.Abs(d) < 0.02f) { _ind = _sel; _anim.Stop(); }
+            else _ind += d * 0.28f;
+            Invalidate();
+        };
     }
 
     public void Add(string glyph, string label) { _items.Add((glyph, label)); Invalidate(); }
     public int SelectedIndex
     {
         get => _sel;
-        set { if (value == _sel) return; _sel = value; Invalidate(); SelectedChanged?.Invoke(this, EventArgs.Empty); }
+        set
+        {
+            if (value == _sel) return;
+            _sel = value;
+            if (_ind < 0) _ind = value; else _anim.Start();
+            Invalidate();
+            SelectedChanged?.Invoke(this, EventArgs.Empty);
+        }
     }
 
-    private float ItemH => 72 * Theme.Factor(this);
-    private float Top0 => 16 * Theme.Factor(this);
-    private int At(Point p) { int i = (int)((p.Y - Top0) / ItemH); return i >= 0 && i < _items.Count ? i : -1; }
+    private float ItemH => 68 * Theme.Factor(this);
+    private float Top0 => 92 * Theme.Factor(this);
+    private int At(Point p) { if (p.Y < Top0) return -1; int i = (int)((p.Y - Top0) / ItemH); return i >= 0 && i < _items.Count ? i : -1; }
     protected override void OnMouseMove(MouseEventArgs e) { int h = At(e.Location); if (h != _hover) { _hover = h; Invalidate(); } base.OnMouseMove(e); }
     protected override void OnMouseLeave(EventArgs e) { _hover = -1; Invalidate(); base.OnMouseLeave(e); }
     protected override void OnMouseClick(MouseEventArgs e) { int i = At(e.Location); if (i >= 0) SelectedIndex = i; base.OnMouseClick(e); }
+    protected override void Dispose(bool disposing) { if (disposing) _anim.Dispose(); base.Dispose(disposing); }
 
-    protected override void OnPaint(PaintEventArgs e)
+    protected override void OnPaint(PaintEventArgs e) => M3.Safe(this, e, PaintCore);
+    private void PaintCore(PaintEventArgs e)
     {
         var g = e.Graphics; M3.Hq(g);
         g.Clear(BackColor);
         float k = Theme.Factor(this);
-        using var icf = new Font(M3.IconFont, 14f);
-        using var lf = new Font("Segoe UI Variable Text", 8.5f, FontStyle.Bold);
+        if (_ind < 0) _ind = _sel;
         var c = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+
+        // app mark: a small steering wheel in an accent circle
+        float mc = Width / 2f, my = 34 * k, mr = 20 * k;
+        using (var mb = new SolidBrush(Theme.Accent)) g.FillEllipse(mb, mc - mr, my - mr, mr * 2, mr * 2);
+        using (var wp = new Pen(Theme.OnAccent, 2.6f * k))
+        {
+            float wr = 10.5f * k;
+            g.DrawEllipse(wp, mc - wr, my - wr, wr * 2, wr * 2);
+            g.DrawLine(wp, mc - wr, my, mc + wr, my);
+            g.DrawLine(wp, mc, my, mc, my + wr);
+        }
+        using (var tb = new SolidBrush(Theme.Muted)) g.DrawString("WheelDesk", MarkFont, tb, new RectangleF(0, my + mr + 2 * k, Width, 18 * k), c);
+
+        // sliding indicator
+        var ind = new RectangleF((Width - 56 * k) / 2, Top0 + _ind * ItemH + 6 * k, 56 * k, 32 * k);
+        using (var ip = M3.Round(ind, 16 * k)) using (var ib = new SolidBrush(Theme.Tonal)) g.FillPath(ib, ip);
+
         for (int i = 0; i < _items.Count; i++)
         {
             float y = Top0 + i * ItemH;
             var pill = new RectangleF((Width - 56 * k) / 2, y + 6 * k, 56 * k, 32 * k);
-            using var pp = M3.Round(pill, 16 * k);
-            if (i == _sel) { using var b = new SolidBrush(Theme.Tonal); g.FillPath(b, pp); }
-            else if (i == _hover) { using var b = new SolidBrush(Color.FromArgb(16, Theme.Text)); g.FillPath(b, pp); }
-            using var ib = new SolidBrush(i == _sel ? Theme.OnTonal : Theme.Muted);
-            g.DrawString(_items[i].glyph, icf, ib, pill, c);
-            using var tb = new SolidBrush(i == _sel ? Theme.Text : Theme.Muted);
-            g.DrawString(_items[i].label, lf, tb, new RectangleF(0, pill.Bottom + 2 * k, Width, 20 * k), c);
+            if (i == _hover && i != _sel)
+            {
+                using var pp = M3.Round(pill, 16 * k);
+                using var b = new SolidBrush(Color.FromArgb(18, Theme.Text));
+                g.FillPath(b, pp);
+            }
+            using var gb = new SolidBrush(i == _sel ? Theme.OnTonal : Theme.Faint);
+            g.DrawString(_items[i].glyph, IconFont, gb, pill, c);
+            using var lb = new SolidBrush(i == _sel ? Theme.Text : Theme.Faint);
+            g.DrawString(_items[i].label, LabelFont, lb, new RectangleF(0, pill.Bottom + 3 * k, Width, 18 * k), c);
         }
+        // hairline between the rail and the page
+        using var hp = new Pen(Color.FromArgb(28, 255, 255, 255), 1f);
+        g.DrawLine(hp, Width - 1, 12 * k, Width - 1, Height - 12 * k);
     }
 }

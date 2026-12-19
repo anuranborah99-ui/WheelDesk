@@ -110,7 +110,8 @@ public sealed class WheelDiagram : Control
 
     private static PointF P(float x, float y) => new(x + OX, y);
 
-    protected override void OnPaint(PaintEventArgs e)
+    protected override void OnPaint(PaintEventArgs e) => M3.Safe(this, e, PaintCore);
+    private void PaintCore(PaintEventArgs e)
     {
         var g = e.Graphics;
         g.Clear(BackColor);

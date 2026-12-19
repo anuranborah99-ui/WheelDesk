@@ -28,10 +28,10 @@ public static class Theme
     public static readonly Color Warn = Color.FromArgb(255, 180, 171);     // error
     public static readonly Color Good = Color.FromArgb(120, 220, 150);
 
-    public static Font Body => new("Segoe UI Variable Text", 10f);
-    public static Font Small => new("Segoe UI Variable Text", 9f);
-    public static Font Title => new("Segoe UI Variable Display", 18f, FontStyle.Bold);
-    public static Font Section => new("Segoe UI Variable Display", 11f, FontStyle.Bold);
+    public static readonly Font Body = new("Segoe UI Variable Text", 10f);
+    public static readonly Font Small = new("Segoe UI Variable Text", 9f);
+    public static readonly Font Title = new("Segoe UI Variable Display", 18f, FontStyle.Bold);
+    public static readonly Font Section = new("Segoe UI Variable Display", 11f, FontStyle.Bold);
 
     // ---------- DPI / display-size handling ----------
     /// <summary>Call first in a form constructor: lay the form out in 96-DPI units, WinForms scales it to the monitor.</summary>
@@ -81,6 +81,20 @@ public static class Theme
     [DllImport("shcore.dll")] private static extern int GetDpiForMonitor(IntPtr hmon, int type, out uint dpiX, out uint dpiY);
 
     [DllImport("dwmapi.dll")] private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
+    [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)] private static extern int SetWindowTheme(IntPtr hwnd, string? app, string? idList);
+
+    /// <summary>
+    /// Dark scroll bars and edit/combo chrome. WinForms on .NET 8 draws these in the light theme even in a dark
+    /// window, which shows up as bright bars and boxes.
+    /// </summary>
+    public static void DarkChrome(Control c)
+    {
+        void Apply()
+        {
+            try { SetWindowTheme(c.Handle, c is ComboBox ? "DarkMode_CFD" : "DarkMode_Explorer", null); } catch { }
+        }
+        if (c.IsHandleCreated) Apply(); else c.HandleCreated += (_, _) => Apply();
+    }
 
     /// <summary>Dark title bar + rounded corners (Windows 11), dark caption colour.</summary>
     public static void DarkTitleBar(Form f)
@@ -137,9 +151,11 @@ public static class Theme
             case ComboBox co:
                 co.FlatStyle = FlatStyle.Flat;
                 co.BackColor = Surface2; co.ForeColor = Text;
+                DarkChrome(co);
                 break;
             case TextBox t:
                 t.BackColor = Surface; t.ForeColor = Text; t.BorderStyle = BorderStyle.FixedSingle;
+                DarkChrome(t);
                 break;
             case ListBox l:
                 l.BackColor = Surface; l.ForeColor = Text; l.BorderStyle = BorderStyle.None;
@@ -156,6 +172,7 @@ public static class Theme
                 break;
         }
         if (c is Panel or FlowLayoutPanel or TableLayoutPanel && c.BackColor == SystemColors.Control) c.BackColor = Bg;
+        if (c is ScrollableControl { AutoScroll: true } or ListBox) DarkChrome(c);
         foreach (Control child in c.Controls) Style(child);
     }
 
@@ -254,7 +271,8 @@ public sealed class SleekSlider : Control
         }
     }
 
-    protected override void OnPaint(PaintEventArgs e)
+    protected override void OnPaint(PaintEventArgs e) => M3.Safe(this, e, PaintCore);
+    private void PaintCore(PaintEventArgs e)
     {
         var g = e.Graphics;
         g.SmoothingMode = SmoothingMode.AntiAlias;
@@ -354,7 +372,8 @@ public sealed class PointerFlash : Form
         Invalidate();
     }
 
-    protected override void OnPaint(PaintEventArgs e)
+    protected override void OnPaint(PaintEventArgs e) => M3.Safe(this, e, PaintCore);
+    private void PaintCore(PaintEventArgs e)
     {
         var g = e.Graphics;
         g.SmoothingMode = SmoothingMode.None; // keep edges crisp against the transparency key
@@ -418,7 +437,8 @@ public sealed class Toast : Form
         Invalidate();
     }
 
-    protected override void OnPaint(PaintEventArgs e)
+    protected override void OnPaint(PaintEventArgs e) => M3.Safe(this, e, PaintCore);
+    private void PaintCore(PaintEventArgs e)
     {
         var g = e.Graphics;
         g.SmoothingMode = SmoothingMode.None;

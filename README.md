@@ -104,7 +104,7 @@ The D-pad pointer starts slow and ramps up. Speed, curve and dead zone are set p
 
 <p align="center"><img src="docs/settings.png" alt="Settings window" width="800"></p>
 
-Hold **START** on the wheel, or right-click the tray icon › **Settings**.
+Hold **START** on the wheel, or click the tray icon.
 
 | Tab | Contents |
 |---|---|

@@ -79,6 +79,9 @@ public sealed class SettingsForm : Form
         return p;
     }
 
+    /// <summary>Opens on the Home page (tray icon, hold START).</summary>
+    public void ShowHome() => ShowPage(0);
+
     private void ShowPage(int i)
     {
         for (int k = 0; k < _pages.Count; k++) _pages[k].Visible = k == i;

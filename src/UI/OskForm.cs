@@ -129,7 +129,8 @@ public sealed class OskForm : Form
 
     protected override void OnResize(EventArgs e) { base.OnResize(e); if (_rows.Count > 0) Layout_(); }
 
-    protected override void OnPaint(PaintEventArgs e)
+    protected override void OnPaint(PaintEventArgs e) => M3.Safe(this, e, PaintCore);
+    private void PaintCore(PaintEventArgs e)
     {
         var g = e.Graphics;
         g.SmoothingMode = SmoothingMode.AntiAlias;

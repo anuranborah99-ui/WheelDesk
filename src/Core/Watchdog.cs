@@ -133,11 +133,16 @@ public sealed class Watchdog : IDisposable
 
     private void Notify(string text) => _ui.Post(_ => Recovered?.Invoke(text), null);
 
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern int GetGuiResources(IntPtr process, int flags);
+
     public string Status()
     {
+        int gdi = 0, user = 0;
+        try { var h = Process.GetCurrentProcess().Handle; gdi = GetGuiResources(h, 0); user = GetGuiResources(h, 1); } catch { }
+        if (gdi > 5000 || user > 5000) Log.Throttled("gdi", "WARN ", $"Many window resources in use: GDI {gdi}, USER {user}", 600000);
         var p = Process.GetCurrentProcess();
         return $"Status: up {_up.Elapsed:d\\.hh\\:mm\\:ss}, {_engine.Describe()}; reports {_hid.Reports}, last report {_hid.MsSinceReport} ms ago; " +
-               $"restarts: input {_hidRestarts}, loop {_engineRestarts}; memory {p.WorkingSet64 / 1048576} MB, threads {p.Threads.Count}, handles {p.HandleCount}; " +
+               $"restarts: input {_hidRestarts}, loop {_engineRestarts}; memory {p.WorkingSet64 / 1048576} MB, threads {p.Threads.Count}, handles {p.HandleCount}, GDI {gdi}, USER {user}; " +
                $"foreground {Foreground.ForegroundExe()}";
     }
 

@@ -82,6 +82,7 @@ public sealed class TrayApp : ApplicationContext
 
         _pauseItem = new ToolStripMenuItem("Pause", null, (_, _) => { _engine.UserPaused = !_engine.UserPaused; UpdateTray(); });
         var menu = new ContextMenuStrip { Renderer = Theme.MenuRenderer, ForeColor = Theme.Text, BackColor = Theme.Surface, Font = Theme.Body, ShowImageMargin = false };
+        menu.Items.Add("Open WheelDesk", null, (_, _) => ToggleApp());
         menu.Items.Add("Controls cheat sheet", null, (_, _) => ShowCheatSheet());
         menu.Items.Add("Tuning testpad…", null, (_, _) => ShowTestpad());
         menu.Items.Add("Settings…", null, (_, _) => ShowSettings());
@@ -93,7 +94,7 @@ public sealed class TrayApp : ApplicationContext
         menu.Items.Add("Exit", null, (_, _) => ExitThread());
 
         _tray = new NotifyIcon { Icon = _iconOn, Visible = true, Text = "WheelDesk", ContextMenuStrip = menu };
-        _tray.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) ShowCheatSheet(); };
+        _tray.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) ToggleApp(); }; // the tray icon opens the main window
 
         _engine.ToggleKeyboard += ToggleKeyboard;
         _engine.OpenTestpad += ShowTestpad;
@@ -265,6 +266,7 @@ public sealed class TrayApp : ApplicationContext
         ShowSettings();
         if (_settingsForm != null)
         {
+            _settingsForm.ShowHome();
             if (_settingsForm.WindowState == FormWindowState.Minimized) _settingsForm.WindowState = FormWindowState.Normal;
             AppSwitcher.Activate(_settingsForm.Handle); // Windows doesn't let a background app take the front without this
         }

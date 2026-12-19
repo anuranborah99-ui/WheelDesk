@@ -3,6 +3,16 @@
 All notable changes to WheelDesk are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.6.0] - 2026-12-19
+
+### Changed
+- **Tray icon opens WheelDesk.** Clicking the tray icon opens the main window on Home. The cheat sheet is in the tray menu.
+- **Sleeker Material look.** The navigation rail has an app mark and a sliding indicator. Cards have softer corners and a hairline edge. Scroll bars, text boxes and lists use the dark theme.
+
+### Fixed
+- **Blank white blocks in the window.** Controls that failed to draw showed as white boxes. Drawing errors are now caught and logged, and shared fonts are reused instead of created on every repaint.
+- Logs now include the window resources in use, to track down any remaining drawing problem.
+
 ## [1.5.1] - 2026-12-19
 
 ### Changed
@@ -153,6 +163,7 @@ Pre-release. The first preview build.
 - Settings window with Quick setup: press each control to assign it.
 - Automatic pause in full-screen games.
 
+[1.6.0]: https://github.com/anuranborah99-ui/WheelDesk/compare/v1.5.1...v1.6.0
 [1.5.1]: https://github.com/anuranborah99-ui/WheelDesk/compare/v1.5.0...v1.5.1
 [1.5.0]: https://github.com/anuranborah99-ui/WheelDesk/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/anuranborah99-ui/WheelDesk/compare/v1.3.0...v1.4.0
