@@ -86,6 +86,9 @@ public sealed class HidInput : IDisposable
     public long Reports => System.Threading.Interlocked.Read(ref _reports);
     private long _reports;
     private long _lastReportMs = Environment.TickCount64;
+    private long _lastUsedMs;
+    /// <summary>Milliseconds since the last report from a controller WheelDesk listens to (long.MaxValue = never).</summary>
+    public long MsSinceUsedReport { get { long t = System.Threading.Interlocked.Read(ref _lastUsedMs); return t == 0 ? long.MaxValue : Environment.TickCount64 - t; } }
     /// <summary>Milliseconds since the last report from any controller.</summary>
     public long MsSinceReport => Environment.TickCount64 - System.Threading.Interlocked.Read(ref _lastReportMs);
 
@@ -339,6 +342,7 @@ public sealed class HidInput : IDisposable
             foreach (var kv in axes) s.Axes[kv.Key] = kv.Value;
             _version++;
             dev.Reports++; dev.LastMs = Environment.TickCount64;
+            if (Filter == null || Filter(s.Key)) _lastUsedMs = dev.LastMs;
         }
         InputArrived.Set();
     }

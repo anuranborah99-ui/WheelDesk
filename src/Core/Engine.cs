@@ -322,7 +322,9 @@ public sealed class Engine : IDisposable
         long nowMs = _clock.ElapsedMilliseconds;
 
         // only the R3 turns WheelDesk on: with no allowed controller connected, everything stays idle
-        bool none = devs.Count == 0;
+        // the R3 base reports ~1000 times a second while it's on in PC mode. A device that is still listed but silent
+        // (powered off, Xbox mode, asleep) counts as not connected.
+        bool none = devs.Count == 0 || _hid.MsSinceUsedReport > 3000;
         if (none != NoDevice)
         {
             NoDevice = none;

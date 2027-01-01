@@ -62,7 +62,7 @@ public sealed class TrayApp : ApplicationContext
     private void OpenForText()
     {
         if (!_settings.AutoKeyboard || _engine.Paused) return;
-        if (!_osk.Visible) { _osk.PlaceOnScreen(); _osk.Show(); _oskAuto = true; }
+        if (!_osk.Visible) { Log.Info($"Keyboard opened for a text box ({Foreground.ForegroundExe()})"); _osk.PlaceOnScreen(); _osk.Show(); _oskAuto = true; }
     }
 
     public TrayApp(bool startHidden)
@@ -232,7 +232,7 @@ public sealed class TrayApp : ApplicationContext
     {
         _oskAuto = false;
         if (_osk.Visible) _osk.Hide();
-        else { _osk.PlaceOnScreen(); _osk.Show(); }
+        else { Log.Info("Keyboard opened by the keyboard button"); _osk.PlaceOnScreen(); _osk.Show(); }
     }
 
     private TestpadForm? _testpad;

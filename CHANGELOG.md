@@ -3,6 +3,12 @@
 All notable changes to WheelDesk are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.6.1] - 2027-01-01
+
+### Fixed
+- **Keyboard without the wheel.** A MOZA device that stayed listed in Windows but sent nothing (powered off, Xbox mode, asleep) still counted as connected, so WheelDesk stayed on. It now needs live input from the R3, and goes idle within 3 seconds when that stops.
+- The log now records every time the keyboard opens, and why.
+
 ## [1.6.0] - 2026-12-19
 
 ### Changed
@@ -163,6 +169,7 @@ Pre-release. The first preview build.
 - Settings window with Quick setup: press each control to assign it.
 - Automatic pause in full-screen games.
 
+[1.6.1]: https://github.com/anuranborah99-ui/WheelDesk/compare/v1.6.0...v1.6.1
 [1.6.0]: https://github.com/anuranborah99-ui/WheelDesk/compare/v1.5.1...v1.6.0
 [1.5.1]: https://github.com/anuranborah99-ui/WheelDesk/compare/v1.5.0...v1.5.1
 [1.5.0]: https://github.com/anuranborah99-ui/WheelDesk/compare/v1.4.0...v1.5.0
