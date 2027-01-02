@@ -19,7 +19,10 @@ Check "the task starts the copy in Program Files ($(Target))" ((Target) -eq $saf
 Check 'the copy is the same file' (Same)
 $open = (Get-Acl $safe).Access | Where-Object { $_.AccessControlType -eq 'Allow' -and "$($_.IdentityReference)" -match 'Users|Everyone|Authenticated' -and $_.FileSystemRights -match 'Write|Modify|FullControl' }
 Check 'ordinary users cannot change it' (-not $open)
-Check 'nothing else is left there' (@(Get-ChildItem (Split-Path $safe)).Count -eq 1)
+$rest = @(Get-ChildItem (Split-Path $safe) -Recurse -File | Where-Object FullName -ne $safe)
+Check "nothing but its own libraries is next to it ($(@($rest.Name) -join ', '))" (-not ($rest | Where-Object { $_.Name -notlike '*_cor3.dll' }))
+$open = $rest | ForEach-Object { (Get-Acl $_.FullName).Access } | Where-Object { $_.AccessControlType -eq 'Allow' -and "$($_.IdentityReference)" -match 'Users|Everyone|Authenticated' -and $_.FileSystemRights -match 'Write|Modify|FullControl' }
+Check 'ordinary users cannot change those either' (-not $open)
 Check 'off works' ((Setup 'off') -eq 0)
 Check 'the task is gone' (-not (Target))
 Check 'so is the copy' (-not (Test-Path (Split-Path $safe)))
