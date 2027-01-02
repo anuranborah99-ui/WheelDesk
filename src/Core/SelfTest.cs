@@ -17,6 +17,7 @@ internal static class SelfTest
     public static int Run(string file)
     {
         var lines = new List<string>(); int bad = 0;
+        AppDomain.CurrentDomain.UnhandledException += (_, e) => File.AppendAllText(file, "CRASH " + e.ExceptionObject + "\r\n");
         void Test(string what, Func<bool> f)
         {
             bool ok = false;
@@ -37,7 +38,7 @@ internal static class SelfTest
         Test("listens for focus", () =>
         {
             AutomationFocusChangedEventHandler h = (_, _) => { };
-            Automation.AddAutomationFocusChangedEventHandler(h); Automation.RemoveAutomationFocusChangedEventHandler(h);
+            Automation.AddAutomationFocusChangedEventHandler(h); System.Threading.Thread.Sleep(1500); Automation.RemoveAutomationFocusChangedEventHandler(h);
             return true;
         });
         lines.Add("native library folders: " + AppContext.GetData("NATIVE_DLL_SEARCH_DIRECTORIES"));

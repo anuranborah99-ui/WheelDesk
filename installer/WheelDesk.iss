@@ -81,7 +81,7 @@ procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   Code: Integer;
 begin
-  if (CurUninstallStep = usUninstall) and FileExists(ExpandConstant('{commonpf64}\WheelDesk\WheelDesk.exe')) then
+  if (CurUninstallStep = usUninstall) and DirExists(ExpandConstant('{commonpf64}\WheelDesk')) then
     ShellExec('runas', ExpandConstant('{app}\WheelDesk.exe'), '--admin-setup remove -', '', SW_HIDE, ewWaitUntilTerminated, Code);
   if CurUninstallStep = usPostUninstall then
     RegDeleteValue(HKEY_CURRENT_USER, 'Software\Microsoft\Windows\CurrentVersion\Run', 'WheelDesk');

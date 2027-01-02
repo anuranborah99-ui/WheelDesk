@@ -22,7 +22,7 @@ public static class Elevation
     // The task starts WheelDesk with full rights and no prompt. The exe it starts must therefore sit where only an
     // administrator can change it: with the copy in the user's own folder, any program could swap the file and be
     // started as administrator. So the task has a copy of its own in Program Files.
-    private static readonly string SafeDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "WheelDesk");
+    public static readonly string SafeDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "WheelDesk");
     public static readonly string SafeExe = Path.Combine(SafeDir, "WheelDesk.exe");
     public static bool IsSafeCopy => string.Equals(Environment.ProcessPath, SafeExe, StringComparison.OrdinalIgnoreCase);
     private const string UserKey = @"Software\WheelDesk";
@@ -92,8 +92,9 @@ public static class Elevation
             {
                 try { using var ev = EventWaitHandle.OpenExisting(Program.ExitEventName); ev.Set(); } catch (WaitHandleCannotBeOpenedException) { }
             }
-            for (int i = 0; i < (what == "remove" ? 20 : 1) && File.Exists(SafeExe); i++)
-                try { File.Delete(SafeExe); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Thread.Sleep(500); } // still running: harmless, stays
+            string lib = NativeLibs.Folder(true);
+            for (int i = 0; i < (what == "remove" ? 20 : 1) && (File.Exists(SafeExe) || Directory.Exists(lib)); i++)
+                try { File.Delete(SafeExe); if (Directory.Exists(lib)) Directory.Delete(lib, true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Thread.Sleep(500); } // still running: harmless, stays
             if (Directory.Exists(SafeDir) && Directory.GetFileSystemEntries(SafeDir).Length == 0) Directory.Delete(SafeDir);
             return code;
         }
