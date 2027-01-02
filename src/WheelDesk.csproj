@@ -11,7 +11,7 @@
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <AssemblyName>WheelDesk</AssemblyName>
     <Product>WheelDesk</Product>
-    <Version>1.6.1</Version>
+    <Version>1.6.2</Version>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>true</SelfContained>
     <PublishSingleFile>true</PublishSingleFile>
@@ -26,4 +26,15 @@
     <TieredPGO>true</TieredPGO>
     <DebugType>none</DebugType>
   </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="../THIRD-PARTY-NOTICES.txt" LogicalName="THIRD-PARTY-NOTICES.txt" />
+  </ItemGroup>
+  <!-- WPF's native libraries only draw WPF windows, and WheelDesk has none (it uses WPF's UI Automation classes).
+       Bundled, they would be unpacked to a folder in %TEMP% at start, and Windows looks for system libraries there
+       first: a file planted in it would be loaded into WheelDesk, also when it runs as administrator. -->
+  <Target Name="NothingToUnpack" AfterTargets="ComputeResolvedFilesToPublishList">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="$([System.String]::Copy('%(Filename)').EndsWith('_cor3')) And '%(Extension)' == '.dll'" />
+    </ItemGroup>
+  </Target>
 </Project>
