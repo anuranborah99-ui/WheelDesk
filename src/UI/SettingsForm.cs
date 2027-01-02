@@ -541,7 +541,7 @@ public sealed class SettingsForm : Form
         ca.Controls.Add(M3.Hint(Elevation.IsElevated
             ? "WheelDesk is running as administrator, so it can control every app, including Task Manager and installers."
             : "Windows doesn't let normal apps control apps that run as administrator (Task Manager, installers, some launchers). WheelDesk pauses itself in front of them. Run it as administrator to control those too."));
-        _adminTask = new SwitchRow { Text = "Start as administrator when I sign in", Hint = "Uses a Windows scheduled task, so there's no UAC prompt at every start. You approve it once now." };
+        _adminTask = new SwitchRow { Text = "Start as administrator when I sign in", Hint = "Uses a Windows scheduled task, so there's no UAC prompt at every start. You approve it once now, and once after each update." };
         _adminTask.CheckedChanged += (_, _) =>
         {
             if (_loading) return;
@@ -577,7 +577,7 @@ public sealed class SettingsForm : Form
         var export = new PillButton { Text = "Export logs to Desktop", Glyph = "\uE896", Style = PillButton.Kind.Filled, AutoSize = true };
         export.Click += (_, _) => TrayApp.Instance?.ExportLogs();
         var open = new PillButton { Text = "Open log folder", Glyph = "\uE838", Style = PillButton.Kind.Outlined, AutoSize = true };
-        open.Click += (_, _) => { try { System.IO.Directory.CreateDirectory(Log.Dir); System.Diagnostics.Process.Start("explorer.exe", Log.Dir); } catch { } };
+        open.Click += (_, _) => { try { System.IO.Directory.CreateDirectory(Log.Dir); System.Diagnostics.Process.Start(Shell.Explorer, Log.Dir); } catch { } };
         cl.Controls.Add(export); cl.Controls.Add(open);
         _verbose = Switch("Detailed logging", "Also records every button press. Turn on while tracking down a problem, then off again.", v => { _s.VerboseLogging = v; Log.Verbose = v; });
         cl.Controls.Add(_verbose);
@@ -652,7 +652,7 @@ public sealed class SettingsForm : Form
     public static void SetAutostart(bool on)
     {
         using var k = Registry.CurrentUser.CreateSubKey(RunKey);
-        if (on) k.SetValue("WheelDesk", $"\"{Environment.ProcessPath}\" --tray");
+        if (on) k.SetValue("WheelDesk", $"\"{Elevation.UserCopy}\" --tray");
         else k.DeleteValue("WheelDesk", false);
     }
 

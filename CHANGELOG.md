@@ -3,6 +3,16 @@
 All notable changes to WheelDesk are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.6.2] - 2027-01-02
+
+### Security
+- **Start as administrator is now safe from other programs.** The sign-in task started WheelDesk from your own programs folder, where any program could replace the file and be started as administrator. The task now starts a protected copy in Program Files. If you use this option, it is moved over by itself the next time WheelDesk runs as administrator. After an update, Windows asks for permission once.
+- WheelDesk no longer unpacks libraries to a temporary folder when it starts.
+- A published version is never replaced with different files.
+
+### Added
+- The licences of the open-source parts inside WheelDesk, in `THIRD-PARTY-NOTICES.txt`.
+
 ## [1.6.1] - 2027-01-01
 
 ### Fixed
@@ -169,6 +179,7 @@ Pre-release. The first preview build.
 - Settings window with Quick setup: press each control to assign it.
 - Automatic pause in full-screen games.
 
+[1.6.2]: https://github.com/anuranborah99-ui/WheelDesk/compare/v1.6.1...v1.6.2
 [1.6.1]: https://github.com/anuranborah99-ui/WheelDesk/compare/v1.6.0...v1.6.1
 [1.6.0]: https://github.com/anuranborah99-ui/WheelDesk/compare/v1.5.1...v1.6.0
 [1.5.1]: https://github.com/anuranborah99-ui/WheelDesk/compare/v1.5.0...v1.5.1

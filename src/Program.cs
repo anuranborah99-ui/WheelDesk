@@ -64,6 +64,8 @@ internal static class Program
     [STAThread]
     private static void Main(string[] args)
     {
+        if (args.Length == 3 && args[0] == Elevation.SetupArg) { Environment.ExitCode = Elevation.Setup(args[1], args[2]); return; }
+        if (args.Length == 2 && args[0] == "--selftest") { Environment.ExitCode = SelfTest.Run(args[1]); return; }
         using var mutex = new Mutex(true, @"Local\WheelDesk.SingleInstance", out bool first);
         if (!first && args.Contains("--restart"))
         {
@@ -76,6 +78,8 @@ internal static class Program
             first = ReplaceRunning(mutex);
             if (!first)
             {
+                // The running copy is the administrator one and this is its update: Windows asks once, then it takes over.
+                if (!Elevation.IsElevated && Elevation.UpdateWaiting(out _) && Elevation.RestartElevated()) return;
                 MessageBox.Show("Another WheelDesk is running and couldn't be closed (it may be running as administrator). " +
                                 "Exit it from its tray icon, then start this one again.", "WheelDesk");
                 return;
@@ -83,6 +87,7 @@ internal static class Program
         }
         KeySender.ReleaseStuck(); // anything the old copy was holding
         NoThrottling();
+        System.Threading.Tasks.Task.Run(Elevation.RefreshSafeCopy);
         ApplicationConfiguration.Initialize();
         Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
         // errors in windows are logged and the app carries on; no message box that would pile up

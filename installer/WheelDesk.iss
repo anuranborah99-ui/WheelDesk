@@ -48,6 +48,7 @@ Name: "startup"; Description: "Start WheelDesk when I sign in"; GroupDescription
 Source: "{#SourceExe}"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
+Source: "..\THIRD-PARTY-NOTICES.txt"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\WheelDesk"; Filename: "{app}\WheelDesk.exe"; Comment: "Use your MOZA R3 as mouse and keyboard"
@@ -62,7 +63,6 @@ Filename: "{app}\WheelDesk.exe"; Description: "Start WheelDesk now"; Flags: nowa
 
 [UninstallRun]
 Filename: "{sys}\taskkill.exe"; Parameters: "/IM WheelDesk.exe /F"; Flags: runhidden; RunOnceId: "StopWheelDesk"
-Filename: "{sys}\schtasks.exe"; Parameters: "/Delete /TN ""WheelDesk (administrator)"" /F"; Flags: runhidden; RunOnceId: "RemoveAdminTask"
 
 [Code]
 // close a running WheelDesk so its exe can be replaced
@@ -76,8 +76,13 @@ begin
 end;
 
 // a "Start with Windows" switched on inside the app also goes away on uninstall
+// The administrator copy and its sign-in task can only be removed by an administrator, so Windows asks once.
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  Code: Integer;
 begin
+  if (CurUninstallStep = usUninstall) and FileExists(ExpandConstant('{commonpf64}\WheelDesk\WheelDesk.exe')) then
+    ShellExec('runas', ExpandConstant('{app}\WheelDesk.exe'), '--admin-setup remove -', '', SW_HIDE, ewWaitUntilTerminated, Code);
   if CurUninstallStep = usPostUninstall then
     RegDeleteValue(HKEY_CURRENT_USER, 'Software\Microsoft\Windows\CurrentVersion\Run', 'WheelDesk');
 end;

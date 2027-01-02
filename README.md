@@ -125,4 +125,4 @@ Each push to `main` publishes the version in `WheelDesk.csproj`. Settings are sa
 
 ## Licence
 
-[MIT](LICENSE). WheelDesk is an independent project and is not connected to MOZA Racing.
+[MIT](LICENSE). The .NET runtime inside WheelDesk has its own [notices](THIRD-PARTY-NOTICES.txt). WheelDesk is an independent project and is not connected to MOZA Racing.

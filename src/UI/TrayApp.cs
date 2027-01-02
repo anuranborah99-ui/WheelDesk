@@ -167,6 +167,11 @@ public sealed class TrayApp : ApplicationContext
         {
             startCheck.Stop(); startCheck.Dispose();
             _started = true;
+            if (Elevation.IsSafeCopy && Elevation.UpdateWaiting(out string next))
+            {
+                _tray.ShowBalloonTip(6000, $"WheelDesk {next} is ready", "Open WheelDesk from the Start menu to finish the update. Windows asks for permission once.", ToolTipIcon.Info);
+                return;
+            }
             if (_engine.NoDevice)
             {
                 if (!startHidden)
@@ -218,7 +223,7 @@ public sealed class TrayApp : ApplicationContext
         try
         {
             string zip = Log.Export(_watchdog.Report());
-            System.Diagnostics.Process.Start("explorer.exe", $"/select,\"{zip}\"");
+            System.Diagnostics.Process.Start(Shell.Explorer, $"/select,\"{zip}\"");
             _toast.Pop("Logs saved to your Desktop", System.IO.Path.GetFileName(zip) + "  ·  share this file", 3200);
         }
         catch (Exception ex)
