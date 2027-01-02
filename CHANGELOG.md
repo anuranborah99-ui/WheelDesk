@@ -7,7 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Security
 - **Start as administrator is now safe from other programs.** The sign-in task started WheelDesk from your own programs folder, where any program could replace the file and be started as administrator. The task now starts a protected copy in Program Files. If you use this option, it is moved over by itself the next time WheelDesk runs as administrator. After an update, Windows asks for permission once.
-- WheelDesk no longer unpacks libraries to a temporary folder when it starts.
+- WheelDesk no longer unpacks its libraries to a temporary folder when it starts, where other programs could swap them.
 - A published version is never replaced with different files.
 
 ### Added

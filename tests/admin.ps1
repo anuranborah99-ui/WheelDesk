@@ -36,6 +36,8 @@ Stop-App $p
 '-- The protected copy runs, and uninstalling closes and removes it'
 $p = Start-Process $safe '--tray' -PassThru; Start-Sleep 6
 Check 'it runs' (-not $p.HasExited)
+$t = Start-Process $safe -ArgumentList '--selftest', "$PWD\selftest-admin.txt" -PassThru; [void]$t.WaitForExit(60000)
+Check 'its library is in Program Files too' ($t.ExitCode -eq 0 -and (Get-ChildItem "$(Split-Path $safe)\lib" -Recurse -Filter *.dll))
 Check 'remove works' ((Setup 'remove') -eq 0)
 Check 'nothing is left' (-not (Target) -and -not (Test-Path (Split-Path $safe)))
 Get-Process WheelDesk -ErrorAction SilentlyContinue | Stop-Process -Force
