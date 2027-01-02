@@ -1,170 +1,128 @@
-<h1 align="center">WheelDesk</h1>
-<p align="center"><b>Run Windows with your MOZA R3.</b><br>Wheel, pedals and buttons become your mouse, keyboard and menu controller.</p>
+<p><img src="docs/images/hero.webp" width="100%" alt="WheelDesk, with the Buttons page that shows what every control on the wheel does"></p>
+
 <p align="center">
-  <a href="../../releases/latest"><img alt="Download" src="https://img.shields.io/github/v/release/anuranborah99-ui/WheelDesk?style=for-the-badge&label=download&color=00AAFF"></a>
-  <img alt="Windows 10 and 11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6?style=for-the-badge&logo=windows">
-  <img alt="MOZA R3" src="https://img.shields.io/badge/for-MOZA%20R3-E4002B?style=for-the-badge">
-  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-green?style=for-the-badge"></a>
+  <a href="../../releases/latest"><img src="https://img.shields.io/github/v/release/anuranborah99-ui/WheelDesk?style=flat-square&label=version&color=2f6feb" alt="Latest version"></a>
+  <img src="https://img.shields.io/badge/Windows-10_and_11-30363d?style=flat-square" alt="Windows 10 and 11">
+  <img src="https://img.shields.io/badge/wheel-MOZA_R3-30363d?style=flat-square" alt="MOZA R3">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-30363d?style=flat-square" alt="MIT licence"></a>
 </p>
 
-<p align="center"><img src="docs/layout.png" alt="MOZA R3 button layout" width="900"></p>
+<p align="center">
+  <b><a href="../../releases/latest/download/WheelDesk-Setup.exe">Download for Windows</a></b>
+  &nbsp;·&nbsp; <a href="#install">Install</a>
+  &nbsp;·&nbsp; <a href="#controls">Controls</a>
+  &nbsp;·&nbsp; <a href="#troubleshooting">Troubleshooting</a>
+  &nbsp;·&nbsp; <a href="CHANGELOG.md">Changelog</a>
+</p>
 
-## Download
+WheelDesk lets you use Windows from a racing seat. The wheel and pedals move the pointer, the paddles click, and the buttons open menus, switch apps and type. Every button on the MOZA R3 has a job from the start, and you can change all of them.
 
-Get it from the [latest release](../../releases/latest). No .NET needed.
+It works only while the R3 is connected. Other wheels and gamepads are ignored, and WheelDesk pauses by itself when a full-screen game is in front.
 
-- **WheelDesk-Setup.exe** installs it. Start menu entry, optional start at sign-in, clean uninstall. No admin prompt.
-- **WheelDesk.exe** is portable. One file, runs from anywhere.
-What's new: [CHANGELOG](CHANGELOG.md).
+## Mouse mode
 
-> Independent project. Not affiliated with or endorsed by MOZA Racing. Pictures are illustrations, not screenshots.
+<p><img src="docs/images/modes.webp" width="100%" alt="The settings for Mouse mode and Console mode"></p>
 
-## Features
+Turn the wheel to move the pointer sideways. The gas pedal moves it down and the brake moves it up. Press both pedals to bring it back to the centre of the screen.
 
-- **Works out of the box.** Every R3 button is already mapped.
-- **Two modes.** Mouse mode moves a pointer. Console mode jumps between items like a game menu. START switches.
-- **Auto keyboard.** Opens when you click a text box. Closes when you're done. Never steals focus.
-- **Menu control everywhere.** Start, search, Alt+Tab and right-click menus follow the D-pad, A and B.
-- **R3 only.** Turns on when the R3 connects. Idle without it. Other joysticks and gamepads are ignored.
-- **Game aware.** Pauses in full-screen games and sim titles.
-- **Self-repairing.** A watchdog restarts any stuck part and logs why.
-- **Light.** Near-zero CPU when idle. Instant wake.
-- **Any display.** Per-monitor scaling, from laptop to 4K TV.
+If you prefer, the D-pad can move the pointer, alone or together with the wheel. Speed, curve and dead zone are set for each pedal.
 
-| Console mode | Auto keyboard |
-|---|---|
-| <img src="docs/console-mode.gif" alt="Console mode highlight moving between items" width="440"> | <img src="docs/keyboard.gif" alt="On-screen keyboard typing with the D-pad" width="440"> |
+## Console mode
 
-## Setup
+<p><img src="docs/images/console.webp" width="100%" alt="The highlight moving between folders in File Explorer"></p>
 
-1. **PC mode.** Hold **S1 + S2** on the R3 to switch from Xbox to PC mode.
-2. **Plug in** the base over USB. Pedals go in the base or in USB.
-3. **Install** with `WheelDesk-Setup.exe`, or run the portable `WheelDesk.exe`. If SmartScreen appears, click **More info › Run anyway**.
+Press START to switch. The pointer is replaced by a highlight that jumps from item to item, as in a console menu. The D-pad moves it, A selects, B goes back, and the paddles switch between open apps.
 
-Done. A cheat sheet shows the layout. Pit House is not needed.
+## Typing
 
-## Layout
+<p><img src="docs/images/typing.webp" width="100%" alt="The on-screen keyboard typing into Notepad"></p>
 
-Built for hands at 9 and 3. Fingers on the paddles, thumbs on the buttons.
+A keyboard opens when you click a text box and closes when you are done. Pick a key with the D-pad and press R to type it. X deletes, Y adds a space and A presses Enter. RADIO starts Windows voice typing.
+
+## Changing a button
+
+<p><img src="docs/images/buttons.webp" width="100%" alt="The Buttons page with every control labelled"></p>
+
+Hold START or click the tray icon to open the settings. On the Buttons page, press a button on the wheel or click it in the picture, then choose what it does.
+
+## Tuning
+
+<p><img src="docs/images/testpad.webp" width="100%" alt="The tuning testpad with live input and sliders"></p>
+
+The testpad shows what the wheel and pedals are sending. It can run a test with 15 targets and suggest settings from the result.
+
+## Install
+
+1. Hold **S1** and **S2** on the R3 to switch it from Xbox to PC mode.
+2. Connect the wheel base by USB. The pedals plug into the base or into the PC.
+3. Run [WheelDesk-Setup.exe](../../releases/latest/download/WheelDesk-Setup.exe). It needs no administrator rights.
+
+Windows may warn that the app is not signed. Choose **More info**, then **Run anyway**.
+
+To run it without installing, download [WheelDesk.exe](../../releases/latest/download/WheelDesk.exe) instead. .NET and Pit House are not needed.
+
+## Controls
 
 | Control | Mouse mode | Keyboard open | Console mode |
 |---|---|---|---|
-| Wheel | Pointer ↔ | | Scroll |
-| Gas / brake | Pointer ↓ / ↑ | Space / delete | Scroll ↓ / ↑ |
-| Gas + brake | Centre pointer | | |
+| Wheel | Pointer left and right | | Scroll |
+| Gas, brake | Pointer down, up | Space, delete | Scroll down, up |
+| Gas and brake together | Centre the pointer | | |
 | Clutch | Scroll | | |
 | Right paddle | Left click | Next suggestion | Next app |
 | Left paddle | Right click | Previous suggestion | Previous app |
-| A | Enter | Enter + close | Select |
-| B | Esc | Leave + close | Back |
+| A | Enter | Enter and close | Select |
+| B | Esc | Leave and close | Back |
 | X | Show desktop | Backspace | |
-| Y | Alt+Tab | Space | |
-| R | Hold + turn: pointer ↕ | Type key | |
-| D-pad | Arrows | Move key | Next item |
-| BOX | Start | | |
-| START | Tap: switch mode · hold: open WheelDesk | | |
-| HOME | Keyboard | | |
-| CAM (hold) | Wheel scrolls | | |
-| RADIO | Voice typing | | |
-| N / WIP | Back / Forward | | |
-| FL / PL | Copy / Paste | | |
-| P | Task view | | |
-| MENU | Quick settings · hold: pause | | |
-| S1 / S2 | Volume − / + | | |
+| Y | Switch app | Space | |
+| R | Hold and turn: pointer up and down | Type the key | |
+| D-pad | Arrow keys | Choose a key | Next item |
 
-In menus and Alt+Tab: D-pad moves, A picks, B cancels.
-Change anything in **Settings › Buttons**: pick a button, then pick an action.
+These work in every mode:
 
-## Modes
-
-<p align="center"><img src="docs/modes.png" alt="Mouse mode and Console mode" width="900"></p>
-
-**Mouse mode.** Choose what moves the pointer:
-
-| Option | ↔ | ↕ |
-|---|---|---|
-| Wheel + pedals (default) | Wheel | Pedals |
-| Hybrid | Wheel | D-pad |
-| D-pad | D-pad | D-pad |
-| Everything | Wheel + D-pad | Pedals + D-pad |
-
-The D-pad pointer starts slow and ramps up. Speed, curve and dead zone are set per pedal.
-
-**Console mode.** No pointer.
-- **D-pad** moves a soft highlight to the next item.
-- **A** selects. On a text box it opens the keyboard.
-- **B** goes back.
-- **Paddles** switch apps directly.
-- **Down twice at the bottom** opens the taskbar, even when hidden. Up leaves it.
-- Apps without accessibility info fall back to Tab navigation.
-
-**Firefox:** click **Settings › Console › Fix Firefox**, then restart Firefox.
-
-## Settings
-
-<p align="center"><img src="docs/settings.png" alt="Settings window" width="800"></p>
-
-Hold **START** on the wheel, or click the tray icon.
-
-| Tab | Contents |
+| Button | Action |
 |---|---|
-| Home | Status, on/off, mode. |
-| Buttons | Wheel picture. Pick a button, choose its action. Hint for every action. |
-| Mouse | Pointer source, click buttons, pedals, testpad. |
-| Console | Paddle behaviour, Firefox fix. |
-| Keyboard | When it opens. Keys while it's open. |
-| General | Startup, games, administrator, logs, reset. |
-| Devices | Controllers WheelDesk listens to. Live input. |
+| START | Tap to switch mode, hold to open WheelDesk |
+| HOME | Show or hide the keyboard |
+| BOX | Start menu |
+| P | Task view |
+| MENU | Quick settings, hold to pause WheelDesk |
+| CAM | Hold and turn the wheel to scroll |
+| N, WIP | Back, forward |
+| FL, PL | Copy, paste |
+| RADIO | Voice typing |
+| S1, S2 | Volume down, up |
 
-**Tuning testpad.** Live meters, every slider, and a 15-target test that suggests settings.
-
-## How it works
-
-<p align="center"><img src="docs/architecture.png" alt="How WheelDesk works" width="900"></p>
-
-1. **Read.** Raw Input picks up the R3 in the background.
-2. **Check.** Which app is in front. Text box, menu, game or admin app.
-3. **Decide.** Keyboard first, then menus, then your mode.
-4. **Act.** Pointer, clicks, keys and app switches go out through Windows input.
-5. **Show.** Keyboard, highlight and notices draw on top.
+In the Start menu, search, Alt+Tab and right-click menus, the D-pad moves, A selects and B cancels.
 
 ## Troubleshooting
 
-| Problem | Fix |
-|---|---|
-| Nothing happens | Put the R3 in PC mode (S1 + S2). Check WheelDesk isn't paused. |
-| Wrong button | Pit House may have renumbered it. **Settings › Buttons**, press it, reassign. |
-| Another controller moves the pointer | **Settings › Devices**, switch it off. |
-| Console mode only tabs | The app hides its controls. Firefox: use **Fix Firefox**. |
-| Pointer drifts | Raise the dead zone. Gas + brake recentres. |
-| Stops in Task Manager | Admin apps block input. **Settings › General › Run as administrator**. |
-| Anything else | Tray icon › **Export logs to Desktop**. Share the zip in an issue. |
+**Nothing happens.** Check that the R3 is in PC mode (hold S1 and S2) and that WheelDesk is not paused.
 
-**Logs** live in `%LOCALAPPDATA%\WheelDesk\logs`. One file per day, kept 14 days. Nothing leaves your PC.
+**A button does the wrong thing.** Pit House may have changed its number. Open **Settings › Buttons**, press the button and choose its action again.
 
-## Limits
+**Console mode moves like the Tab key.** Some apps do not tell Windows where their buttons are. For Firefox, choose **Settings › Console › Fix Firefox** and restart the browser.
 
-- Admin apps need WheelDesk to run as administrator too.
-- The sign-in and lock screens can't be controlled.
-- Button numbers follow MOZA's official R3 diagram.
+**The pointer drifts.** Raise the dead zone in the testpad.
+
+**It stops in Task Manager.** Windows blocks normal apps from controlling apps that run as administrator. Turn on **Settings › General › Run as administrator**.
+
+**Something else.** Right-click the tray icon, choose **Export logs to Desktop** and attach the zip to an [issue](../../issues). Logs stay on your PC for 14 days and are never sent anywhere.
+
+The sign-in screen and the lock screen cannot be controlled.
 
 ## Build
 
-Requires the [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0).
+With the [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0):
 
 ```
 dotnet publish src/WheelDesk.csproj -c Release -o out
 ```
 
-Output: `out/WheelDesk.exe`, self-contained, Windows x64. Every push to `main` builds and publishes release `v<Version>`.
-Settings live in `%APPDATA%\WheelDesk\settings.json`.
+`src/Input` reads the wheel and sends mouse and keyboard input. `src/Core` holds the settings, the button layout and Console mode. `src/UI` has the windows and the keyboard.
 
-| Folder | Contents |
-|---|---|
-| `src/Input` | Raw Input reader, input sender, foreground and focus checks, app switcher. |
-| `src/Core` | Settings, actions, R3 preset, 250 Hz engine, console navigator, elevation. |
-| `src/UI` | Tray, keyboard, settings, testpad, cheat sheet, theme. |
+Each push to `main` publishes the version in `WheelDesk.csproj`. Settings are saved in `%APPDATA%\WheelDesk\settings.json`.
 
-## License
+## Licence
 
-[MIT](LICENSE)
+[MIT](LICENSE). WheelDesk is an independent project and is not connected to MOZA Racing.
