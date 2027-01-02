@@ -31,13 +31,13 @@
   <ItemGroup>
     <EmbeddedResource Include="../THIRD-PARTY-NOTICES.txt" LogicalName="THIRD-PARTY-NOTICES.txt" />
   </ItemGroup>
-  <!-- WheelDesk has no WPF windows, only WPF's UI Automation classes, and those need one of WPF's native libraries.
+  <!-- WheelDesk has no WPF windows, only WPF's UI Automation classes, and those need two of WPF's native libraries.
        Bundled the normal way, all of them would be unpacked to a folder in %TEMP% at start, and Windows looks for
        system libraries there first: a file planted in it would be loaded into WheelDesk, also when it runs as
-       administrator. So the one that is needed goes in as a resource (see NativeLibs.cs) and the rest stay out. -->
+       administrator. So the two that are needed go in as resources (see NativeLibs.cs) and the rest stay out. -->
   <Target Name="EmbedNative" DependsOnTargets="ResolveRuntimePackAssets" BeforeTargets="AssignTargetPaths">
     <ItemGroup>
-      <EmbeddedResource Include="@(RuntimePackAsset)" Condition="'%(Filename)' == 'PresentationNative_cor3'" LogicalName="%(Filename)%(Extension)" />
+      <EmbeddedResource Include="@(RuntimePackAsset)" Condition="'%(Filename)' == 'PresentationNative_cor3' Or '%(Filename)' == 'vcruntime140_cor3'" LogicalName="%(Filename)%(Extension)" />
     </ItemGroup>
   </Target>
   <Target Name="NothingToUnpack" AfterTargets="ComputeResolvedFilesToPublishList">
