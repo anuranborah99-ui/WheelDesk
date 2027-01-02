@@ -12,9 +12,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - GitHub signs a record of each build, so a download can be checked. See `SECURITY.md`.
 - A published version is never replaced with different files.
 
-### Added
-- The licences of the open-source parts inside WheelDesk, in `THIRD-PARTY-NOTICES.txt`.
-
 ## [1.6.1] - 2027-01-01
 
 ### Fixed

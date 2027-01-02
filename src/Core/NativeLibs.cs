@@ -3,7 +3,6 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
-using System.Windows.Automation;
 
 namespace WheelDesk;
 
@@ -21,8 +20,20 @@ internal static class NativeLibs
     public static string Folder(bool elevated) => elevated ? Path.Combine(Elevation.SafeDir, "lib")
         : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WheelDesk", "lib");
 
-    public static void Register() => NativeLibrary.SetDllImportResolver(typeof(AutomationProperty).Assembly,
-        (name, _, _) => string.Equals(Path.GetFileNameWithoutExtension(name), Path.GetFileNameWithoutExtension(Name), StringComparison.OrdinalIgnoreCase) ? Load() : IntPtr.Zero);
+    /// <summary>Several of .NET's UI Automation libraries use it, some of them loaded later.</summary>
+    public static void Register()
+    {
+        AppDomain.CurrentDomain.AssemblyLoad += (_, e) => Watch(e.LoadedAssembly);
+        foreach (var a in AppDomain.CurrentDomain.GetAssemblies()) Watch(a);
+    }
+
+    private static void Watch(Assembly a)
+    {
+        string n = a.GetName().Name ?? "";
+        if (n != "WindowsBase" && !n.StartsWith("UIAutomation", StringComparison.Ordinal)) return;
+        try { NativeLibrary.SetDllImportResolver(a, (name, _, _) => name.StartsWith("PresentationNative", StringComparison.OrdinalIgnoreCase) ? Load() : IntPtr.Zero); }
+        catch (InvalidOperationException) { } // already has it
+    }
 
     private static IntPtr Load()
     {
